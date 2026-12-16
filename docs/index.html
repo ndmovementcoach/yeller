@@ -191,7 +191,7 @@
             </div>
             <div class="device__foot"></div>
           </div>
-          <p class="device__caption">The amber glow is the onboard LED doing its job. <span class="device__caption-dim">On the real device you tap the screen.</span></p>
+          <p class="device__caption">The amber glow is the onboard LED doing its job. <span class="device__caption-dim">On the real device you tap the screen. In this demo, tap <b>Done</b> to finish the current task.</span></p>
         </div>
 
         <div class="demo-side">
@@ -295,12 +295,28 @@
           <div class="flash__card flash__card--sun">
             <span class="flash__tag">Easiest · nothing to install</span>
             <h3>Flash from your browser</h3>
-            <p>Chrome or Edge on a laptop, a USB <strong>data</strong> cable, and the board. Click install, choose the port, wait about a minute. No software, no toolchain, no command line.</p>
-            <esp-web-install-button manifest="firmware/manifest.json">
-              <button slot="activate" class="btn btn--primary">Install Yeller</button>
-            </esp-web-install-button>
+            <p>Chrome or Edge on a laptop, a USB <strong>data</strong> cable, and the board. Pick the build for your board, choose the port, wait about a minute. No software, no toolchain, no command line.</p>
+            <p class="flash__ask"><strong>Which CYD do you have?</strong> Look at the ports — the display chip is different in each version.</p>
+            <div class="flash__variants">
+              <div class="flash__variant">
+                <div class="flash__variant-head"><span class="flash__variant-name">Single Micro-USB</span><span class="flash__variant-chip">ILI9341</span></div>
+                <p>One Micro-USB port. Use this build — the older one gives a white screen on this board.</p>
+                <esp-web-install-button manifest="firmware/manifest-ili9341.json">
+                  <button slot="activate" class="btn btn--primary btn--sm">Install Micro-USB</button>
+                </esp-web-install-button>
+                <p class="flash__note"><a href="firmware/yeller-0.1.1-ili9341.bin" download>Download the .bin</a> to flash manually.</p>
+              </div>
+              <div class="flash__variant">
+                <div class="flash__variant-head"><span class="flash__variant-name">Dual USB (USB-C)</span><span class="flash__variant-chip">ST7789</span></div>
+                <p>Both a USB-C and a Micro-USB port. This is the original build.</p>
+                <esp-web-install-button manifest="firmware/manifest.json">
+                  <button slot="activate" class="btn btn--primary btn--sm">Install USB-C</button>
+                </esp-web-install-button>
+                <p class="flash__note"><a href="firmware/yeller-0.1.0.bin" download>Download the .bin</a> to flash manually.</p>
+              </div>
+            </div>
             <p class="flash__note">If no port appears, hold <kbd>BOOT</kbd> while plugging the cable in. Choose “erase” for a clean start.</p>
-            <p class="flash__note">No button? Your browser blocked the installer or isn’t Chrome/Edge. You can <a href="firmware/yeller-0.1.0.bin" download>download the .bin</a> and flash it with esptool, or use the Arduino IDE.</p>
+            <p class="flash__note">No buttons? Your browser blocked the installer or isn’t Chrome/Edge. Download the right .bin above and flash it with esptool, or use the Arduino IDE.</p>
           </div>
 
           <div class="flash__card">

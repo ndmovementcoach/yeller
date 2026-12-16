@@ -49,10 +49,18 @@ the only input.
 
 1. Open the published site on a laptop in Chrome or Edge.
 2. Plug the CYD in with a **data-capable** USB cable.
-3. Click **Install Yeller** and pick the serial port.
+3. Choose the build for your board and pick the serial port:
+
+   | Board | Ports | Display | Build |
+   | --- | --- | --- | --- |
+   | Single Micro-USB CYD | one Micro-USB | ILI9341 | **Install Micro-USB** |
+   | Dual-USB CYD | USB-C + Micro-USB | ST7789 | **Install USB-C** |
+
+The two builds differ only in the display/touch driver, so flashing the wrong
+one gives a white screen. Everything else is identical.
 
 This uses [ESP Web Tools](https://esphome.github.io/esp-web-tools/) and the
-prebuilt image in `docs/firmware/`. If no port appears, hold **BOOT** while
+prebuilt images in `docs/firmware/`. If no port appears, hold **BOOT** while
 plugging the cable in. Some boards use a CH340 or CP210x USB chip; install that
 driver if the port still does not show up.
 
@@ -67,6 +75,13 @@ driver if the port still does not show up.
    - **LovyanGFX**
    - **ArduinoJson** (7.x)
 5. Open `firmware/arduino/yeller/yeller.ino` and keep `yeller.h` beside it.
+   The default build is for the **dual-USB (ST7789)** board. For a **single
+   Micro-USB (ILI9341)** board, add this line near the top of `yeller.h`,
+   before the `class LGFX` block:
+
+   ```cpp
+   #define YELLER_PANEL_ILI9341
+   ```
 6. **Tools → Board → ESP32 Arduino → ESP32 Dev Module**.
    **Tools → Partition Scheme → Huge APP (3MB No OTA/1MB SPIFFS)**.
 7. Select the port and press **Upload**.
@@ -78,11 +93,13 @@ both, and upload again. The serial monitor runs at 115200 baud.
 
 ```bash
 cd firmware
-pio run -t upload
+pio run -e cyd -t upload            # dual USB / ST7789
+pio run -e cyd_micro_usb -t upload  # single Micro-USB / ILI9341
 ```
 
 The sketch lives in `firmware/arduino/yeller/`; `platformio.ini` points at it,
-so there is only one copy of the code.
+so there is only one copy of the code. The panel is selected with a build flag
+(`YELLER_PANEL_ILI9341` in `cyd_micro_usb`).
 
 ### First boot
 
@@ -112,25 +129,40 @@ working.
 Do not expose the Yeller portal to the internet. The token stays on the device
 and is never sent to the browser.
 
-## Rebuild the download binary
+## Rebuild the download binaries
 
-After changing the sketch, rebuild the image that the browser installer serves:
+After changing the sketch, rebuild both images that the browser installer serves:
 
 ```bash
 cd firmware
-pio run
-# merge bootloader + partitions + app into one image at offset 0
-~/.platformio/packages/tool-esptool/esptool --chip esp32 merge-bin \
+pio run -e cyd
+pio run -e cyd_micro_usb
+
+ESPTOOL=~/.platformio/packages/tool-esptool/esptool
+BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+
+# dual USB / ST7789 (original filename, for existing links)
+$ESPTOOL --chip esp32 merge-bin \
   -o ../docs/firmware/yeller-0.1.0.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd/bootloader.bin \
   0x8000 .pio/build/cyd/partitions.bin \
-  0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+  0xe000 "$BOOT_APP0" \
   0x10000 .pio/build/cyd/firmware.bin
+
+# single Micro-USB / ILI9341
+$ESPTOOL --chip esp32 merge-bin \
+  -o ../docs/firmware/yeller-0.1.1-ili9341.bin \
+  --flash-mode dio --flash-freq 40m --flash-size 4MB \
+  0x1000 .pio/build/cyd_micro_usb/bootloader.bin \
+  0x8000 .pio/build/cyd_micro_usb/partitions.bin \
+  0xe000 "$BOOT_APP0" \
+  0x10000 .pio/build/cyd_micro_usb/firmware.bin
 ```
 
-Bump `YELLER_VERSION` in `yeller.h`, the filename and `docs/firmware/manifest.json`
-together when the version changes.
+Each manifest in `docs/firmware/` points at one merged image. Bump
+`YELLER_VERSION` in the matching `platformio.ini` environment, the binary
+filename and its manifest together when a version changes.
 
 ## Roadmap
 

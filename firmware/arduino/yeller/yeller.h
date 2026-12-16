@@ -36,13 +36,33 @@
 #endif
 
 /* ------------------------------------------------------------------ */
-/*  Board: ESP32-2432S028R "Cheap Yellow Display"                     */
+/*  Board: ESP32-2432S028x "Cheap Yellow Display" (CYD)                */
+/*                                                                     */
+/*  Two hardware variants exist:                                       */
+/*   - single Micro-USB port   -> ILI9341 panel                        */
+/*   - dual USB-C + Micro-USB  -> ST7789 panel                         */
+/*                                                                     */
+/*  The original prebuilt image is the ST7789 (dual-USB) build and is  */
+/*  the default here. For a single Micro-USB board, add                */
+/*  #define YELLER_PANEL_ILI9341 above this block (Arduino IDE), or    */
+/*  set it as a build flag (PlatformIO's cyd_micro_usb environment).   */
 /* ------------------------------------------------------------------ */
 
+#if defined(YELLER_PANEL_ILI9341) && defined(YELLER_PANEL_ST7789)
+#error "Define only one of YELLER_PANEL_ILI9341 or YELLER_PANEL_ST7789"
+#endif
+#if !defined(YELLER_PANEL_ILI9341) && !defined(YELLER_PANEL_ST7789)
+#define YELLER_PANEL_ST7789
+#endif
+
 class LGFX : public lgfx::LGFX_Device {
+#if defined(YELLER_PANEL_ILI9341)
+  lgfx::Panel_ILI9341 _panel;
+#else
   lgfx::Panel_ST7789 _panel;
-  lgfx::Bus_SPI      _bus;
-  lgfx::Light_PWM    _light;
+#endif
+  lgfx::Bus_SPI       _bus;
+  lgfx::Light_PWM     _light;
   lgfx::Touch_XPT2046 _touch;
 
 public:
@@ -72,7 +92,13 @@ public:
       cfg.panel_height  = 320;
       cfg.offset_x = 0;
       cfg.offset_y = 0;
+#if defined(YELLER_PANEL_ILI9341)
+      // The ILI9341 CYD panel is fitted 180 degrees out relative to the
+      // ST7789 variant; LovyanGFX's CYD preset uses the same correction.
+      cfg.offset_rotation = 2;
+#else
       cfg.offset_rotation = 0;
+#endif
       cfg.dummy_read_pixel = 8;
       cfg.dummy_read_bits  = 1;
       cfg.readable = true;
@@ -91,6 +117,23 @@ public:
       _panel.setLight(&_light);
     }
     { auto cfg = _touch.config();
+#if defined(YELLER_PANEL_ILI9341)
+      // Matches LovyanGFX's CYD preset: XPT2046 on software SPI with the
+      // Y axis inverted, so touch lines up with the ILI9341 panel.
+      cfg.x_min      = 300;
+      cfg.x_max      = 3900;
+      cfg.y_min      = 3700;
+      cfg.y_max      = 200;
+      cfg.pin_int    = -1;
+      cfg.bus_shared = false;
+      cfg.offset_rotation = 0;
+      cfg.spi_host = -1;  // -1: software SPI for XPT2046
+      cfg.freq = 1000000;
+      cfg.pin_sclk = 25;
+      cfg.pin_mosi = 32;
+      cfg.pin_miso = 39;
+      cfg.pin_cs   = 33;
+#else
       cfg.x_min      = 200;
       cfg.x_max      = 3700;
       cfg.y_min      = 240;
@@ -104,6 +147,7 @@ public:
       cfg.pin_mosi = 32;
       cfg.pin_miso = 39;
       cfg.pin_cs   = 33;
+#endif
       _touch.config(cfg);
       _panel.setTouch(&_touch);
     }

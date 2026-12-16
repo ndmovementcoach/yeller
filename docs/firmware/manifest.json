@@ -1,5 +1,5 @@
 {
-  "name": "Yeller",
+  "name": "Yeller (USB-C / ST7789)",
   "version": "0.1.0",
   "new_install_prompt_erase": true,
   "builds": [

@@ -85,6 +85,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .screen-ui__count { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 4px; font-size: 10px; line-height: 1.4; border-radius: 999px; background: #e8dcc0; color: #5a564e; vertical-align: middle; }
 .screen-ui__tab.is-active .screen-ui__count { background: #ffe38a; color: #1a1815; }
 .screen-ui__body { flex: 1; padding: 16px 18px 14px; display: flex; flex-direction: column; min-height: 0; }
+.screen-ui__body[hidden] { display: none; }
 .screen-ui__label { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #7a756b; margin-bottom: 2px; }
 .screen-ui__task { font-family: 'Fraunces', Georgia, serif; font-size: clamp(20px, 2.8vw, 30px); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 4px; min-height: 1.2em; }
 .screen-ui__timer { font-size: clamp(34px, 4.8vw, 52px); font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 10px; color: #1a1815; }
@@ -211,6 +212,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .flash__note { font-size: .8rem; margin: .9rem 0 0; color: rgba(248,242,228,.55); line-height: 1.6; }
 .flash__card--sun .flash__note { color: rgba(23,21,18,.62); }
 .flash__card--sun .flash__note a { color: var(--ink); }
+.flash__ask { font-size: .9rem; font-weight: 800; margin-bottom: .75rem; }
+.flash__variants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.flash__variant { background: #fffaf0; border: 1px solid rgba(23,21,18,.16); border-radius: 12px; padding: .85rem .9rem; color: var(--ink); min-width: 0; }
+.flash__variant-head { display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.flash__variant-name { font-size: .9rem; font-weight: 800; }
+.flash__variant-chip { font-size: .65rem; font-weight: 800; letter-spacing: .06em; background: #eae2cc; color: #6a655c; padding: .2rem .45rem; border-radius: 999px; }
+.flash__variant p { font-size: .82rem; line-height: 1.55; color: rgba(23,21,18,.78); margin-bottom: .8rem; }
+.flash__variant .flash__note { margin-top: .65rem; font-size: .74rem; color: rgba(23,21,18,.64); }
+.flash__variant .flash__note a { color: var(--ink); }
 esp-web-install-button { display: block; margin: .2rem 0 0; }
 kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82em; padding: .1em .42em; border-radius: 5px; border: 1px solid rgba(23,21,18,.25); background: rgba(23,21,18,.06); }
 .arduino-steps { margin: 0; padding-left: 1.15rem; display: grid; gap: .5rem; }
@@ -276,6 +286,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8
 }
 @media (max-width: 760px) {
   .flash__grid { grid-template-columns: 1fr; }
+  .flash__variants { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .wrap { width: min(100% - 40px, var(--max)); }
@@ -288,6 +299,17 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8
   .how-grid, .roadmap { grid-template-columns: 1fr; }
   .screen-ui__btn { font-size: 12px; padding: 10px 4px; }
   .add-form__row { flex-direction: column; }
+}
+@media (max-width: 560px) {
+  .device--live .device__bezel { padding: 10px 10px 12px; }
+  .screen-ui__bar { padding: 5px 10px; font-size: 11px; }
+  .screen-ui__tab { padding: 6px 4px; font-size: 10px; }
+  .screen-ui__body { padding: 9px 12px 10px; }
+  .screen-ui__task { font-size: 18px; margin-bottom: 2px; }
+  .screen-ui__timer { font-size: 28px; margin: 4px 0 6px; }
+  .screen-ui__meta { margin-top: 6px; font-size: 10px; }
+  .screen-ui__actions { padding-top: 7px; gap: 6px; }
+  .screen-ui__btn { padding: 7px 3px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
