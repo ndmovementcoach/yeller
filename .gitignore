@@ -1,0 +1,11 @@
+# PlatformIO build output
+firmware/.pio/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+node_modules/
+
+# Keep the prebuilt firmware that the browser installer serves:
+!docs/firmware/*.bin

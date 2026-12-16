@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yeller — a cheap yellow screen that remembers for you</title>
+  <meta name="description" content="Yeller is a tiny ESP32 desk display for ADHD brains. It shows one thing at a time, makes time visible, and gives you a satisfying done. A concept you can build for about $15.">
+  <meta name="theme-color" content="#ffd23f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect rx='8' width='32' height='32' fill='%23ffd23f'/%3E%3Ctext x='16' y='22' font-size='22' font-family='Georgia,serif' font-weight='700' text-anchor='middle' fill='%231a1815'%3EY%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-head" id="top">
+  <div class="wrap site-head__inner">
+    <a class="brand" href="#top" aria-label="Yeller home">
+      <span class="brand__mark" aria-hidden="true">Y</span>
+      <span class="brand__name">Yeller</span>
+    </a>
+    <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="siteNav" aria-label="Open menu">
+      <span></span><span></span>
+    </button>
+    <nav class="site-nav" id="siteNav" aria-label="Main">
+      <a href="#demo">Try the demo</a>
+      <a href="#how">How it works</a>
+      <a href="#build">Build it</a>
+      <a href="#feedback" class="nav-pill">Give feedback</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== HERO ==================== -->
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <p class="eyebrow">A $15 concept for ADHD brains</p>
+        <h1 class="hero__title">A cheap yellow screen that <span class="hero__highlight">remembers for you.</span></h1>
+        <p class="hero__lead">Yeller shows <strong>one thing at a time</strong>, makes time visible, and gives you a satisfying “done”. No app. No account. No cloud. Just a small screen on your desk that gently keeps you on track.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="#demo">Try the demo</a>
+          <a class="btn btn--ghost" href="#build">Build one</a>
+        </div>
+        <p class="hero__note">This is a concept built to get feedback &mdash; not a finished product. <a href="#feedback">Tell me if it would work for you.</a></p>
+      </div>
+
+      <div class="hero__device" aria-label="Illustration of the Yeller device">
+        <div class="device-glow" aria-hidden="true"></div>
+        <div class="device">
+          <div class="device__bezel">
+            <div class="device__screen">
+              <div class="screen-ui">
+                <div class="screen-ui__bar">
+                  <span class="screen-ui__brand">YELLER</span>
+                  <span class="screen-ui__clock">09:41</span>
+                </div>
+                <div class="screen-ui__tabs">
+                  <span class="screen-ui__tab is-active">Now</span>
+                  <span class="screen-ui__tab">Today</span>
+                  <span class="screen-ui__tab">Done</span>
+                </div>
+                <div class="screen-ui__body">
+                  <p class="screen-ui__label">Right now</p>
+                  <p class="screen-ui__task">Take meds</p>
+                  <p class="screen-ui__timer">04<span class="screen-ui__colon">:</span>59</p>
+                  <div class="screen-ui__track"><div class="screen-ui__fill" style="width:33%"></div></div>
+                  <div class="screen-ui__actions">
+                    <span class="screen-ui__btn screen-ui__btn--done">Done</span>
+                    <span class="screen-ui__btn screen-ui__btn--snooze">+5 min</span>
+                    <span class="screen-ui__btn screen-ui__btn--skip">Skip</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="device__foot"></div>
+        </div>
+        <p class="device__caption">The real thing is a <a href="https://www.google.com/search?q=ESP32-2432S028R+cheap+yellow+display" target="_blank" rel="noopener">Cheap Yellow Display</a> &mdash; about the size of a business card.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== THE PROBLEM ==================== -->
+  <section class="section section--paper" id="why">
+    <div class="wrap split">
+      <div class="split__main">
+        <p class="kicker">Why it exists</p>
+        <h2>The problem isn’t knowing what to do. It’s <em>holding</em> it.</h2>
+        <div class="prose">
+          <p>Most productivity tools assume you’ll open them, read them, and remember to come back. For an ADHD brain, that’s the hard part. The phone is also where the distractions live. A list you can’t see is a list that doesn’t exist.</p>
+          <p>Yeller is the opposite. It sits in your space and shows the one next thing. A glance is enough. When the time runs down the screen — and a soft glow behind it — change colour, so time feels real instead of slippery. When you’re done, you tap <strong>Done</strong> and get a small, honest reward.</p>
+        </div>
+        <blockquote class="pull">
+          <p>“Not another app to remember to check. A thing in the room that remembers with you.”</p>
+        </blockquote>
+      </div>
+      <div class="split__side">
+        <ul class="principles" aria-label="Design principles">
+          <li class="principle">
+            <span class="principle__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <div><strong>One thing at a time</strong><span>No wall of tasks. Just the next one.</span></div>
+          </li>
+          <li class="principle">
+            <span class="principle__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <div><strong>Time you can see</strong><span>A countdown and a colour shift, not a hidden clock.</span></div>
+          </li>
+          <li class="principle">
+            <span class="principle__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M7 8c0-3 10-3 10 0s-10 2-10 5 10 3 10 0"/></svg>
+            </span>
+            <div><strong>Cheap on purpose</strong><span>One board, about $15. No subscription, ever.</span></div>
+          </li>
+          <li class="principle">
+            <span class="principle__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12l5 5 11-11"/></svg>
+            </span>
+            <div><strong>A real “done”</strong><span>A tap, a tick, a little celebration. Then the next thing.</span></div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>  <!-- ==================== DEMO ==================== -->
+  <section class="section section--demo" id="demo">
+    <div class="wrap">
+      <div class="section-head section-head--row">
+        <div>
+          <p class="kicker">Try it</p>
+          <h2>See how it feels.</h2>
+          <p class="section-head__sub">This is the real interface, running in your browser. Tap around &mdash; add your own task, mark one done, watch the timer.</p>
+        </div>
+        <div class="demo-mode">
+          <span class="demo-mode__label">Tasks come from</span>
+          <div class="segmented" role="radiogroup" aria-label="Task source">
+            <button class="segmented__btn is-active" role="radio" aria-checked="true" data-mode="local">On the device</button>
+            <button class="segmented__btn" role="radio" aria-checked="false" data-mode="ha">Home Assistant</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo-layout">
+        <div class="demo-device">
+          <div class="device device--live">
+            <div class="device__bezel">
+              <div class="device__screen" id="demoScreen">
+                <div class="screen-ui screen-ui--live" id="liveScreen">
+                  <div class="screen-ui__bar">
+                    <span class="screen-ui__brand">YELLER</span>
+                    <span class="screen-ui__clock" id="screenClock">09:41</span>
+                  </div>
+                  <div class="screen-ui__tabs" role="tablist" aria-label="View">
+                    <button class="screen-ui__tab is-active" role="tab" aria-selected="true" data-view="now">Now</button>
+                    <button class="screen-ui__tab" role="tab" aria-selected="false" data-view="today">Today</button>
+                    <button class="screen-ui__tab" role="tab" aria-selected="false" data-view="done">Done <span class="screen-ui__count" id="doneCount">0</span></button>
+                  </div>
+
+                  <div class="screen-ui__body" id="viewNow">
+                    <p class="screen-ui__label" id="nowLabel">Right now</p>
+                    <p class="screen-ui__task" id="nowTask">Take meds</p>
+                    <p class="screen-ui__timer" id="nowTimer">05:00</p>
+                    <div class="screen-ui__track" aria-label="Time remaining">
+                      <div class="screen-ui__fill" id="nowFill" style="width:100%"></div>
+                    </div>
+                    <p class="screen-ui__meta" id="nowMeta"><span id="nowStep">1 of 4</span><span class="screen-ui__dot" aria-hidden="true"></span><span id="nowStreak">0 done today</span></p>
+                    <div class="screen-ui__actions">
+                      <button class="screen-ui__btn screen-ui__btn--done" id="btnDone">Done</button>
+                      <button class="screen-ui__btn screen-ui__btn--snooze" id="btnSnooze">+5 min</button>
+                      <button class="screen-ui__btn screen-ui__btn--skip" id="btnSkip">Skip</button>
+                    </div>
+                  </div>
+
+                  <div class="screen-ui__body screen-ui__body--list" id="viewToday" hidden>
+                    <p class="screen-ui__label">Up next</p>
+                    <ul class="screen-list" id="todayList" aria-label="Today's tasks"></ul>
+                  </div>
+
+                  <div class="screen-ui__body screen-ui__body--list" id="viewDone" hidden>
+                    <p class="screen-ui__label">Finished</p>
+                    <ul class="screen-list screen-list--done" id="doneList" aria-label="Done tasks"></ul>
+                    <p class="screen-empty" id="doneEmpty">Nothing done yet. The first one feels good.</p>
+                  </div>
+
+                  <div class="screen-toast" id="screenToast" role="status" aria-live="polite"></div>
+                </div>
+              </div>
+            </div>
+            <div class="device__foot"></div>
+          </div>
+          <p class="device__caption">The amber glow is the onboard LED doing its job. <span class="device__caption-dim">On the real device you tap the screen.</span></p>
+        </div>
+
+        <div class="demo-side">
+          <div class="panel">
+            <div class="panel__head">
+              <h3 class="panel__title">Your list</h3>
+              <button class="btn btn--sm btn--ghost" id="btnReset" type="button">Reset demo</button>
+            </div>
+            <p class="panel__note" id="modeNote">Tasks live on the device. No account, no cloud &mdash; it works out of the box.</p>
+
+            <form class="add-form" id="addForm">
+              <label class="add-form__label" for="taskInput">Add a task</label>
+              <div class="add-form__row">
+                <input class="add-form__input" id="taskInput" type="text" maxlength="60" placeholder="e.g. Put the washing on" autocomplete="off">
+                <button class="btn btn--primary btn--sm" type="submit">Add</button>
+              </div>
+            </form>
+
+            <ul class="task-list" id="taskList" aria-label="Task list"></ul>
+          </div>
+
+          <div class="panel panel--soft" id="haPanel">
+            <div class="panel__head">
+              <h3 class="panel__title">
+                <svg class="panel__title-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3l9-8z"/></svg>
+                Works with Home Assistant
+              </h3>
+              <span class="tag">optional</span>
+            </div>
+            <p class="panel__note">Already run Home Assistant? Yeller can read a to-do list and tick things off there. Not using HA? The device keeps its own list &mdash; you don’t need anything else.</p>
+            <div class="ha-mock" aria-label="Example Home Assistant setup">
+              <div class="ha-mock__row"><span class="ha-mock__k">todo list</span><span class="ha-mock__v">todo.yeller</span></div>
+              <div class="ha-mock__row"><span class="ha-mock__k">reads</span><span class="ha-mock__v">todo.get_items</span></div>
+              <div class="ha-mock__row"><span class="ha-mock__k">completes</span><span class="ha-mock__v">todo.update_item</span></div>
+            </div>
+            <p class="panel__note panel__note--dim">Flip the toggle above to see the Home Assistant view. The real device uses a long-lived access token you keep on the device.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ==================== HOW IT WORKS ==================== -->
+  <section class="section section--paper" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="kicker">How it works</p>
+        <h2>Small on purpose.</h2>
+        <p class="section-head__sub">The whole point is that it does less. One job, done kindly.</p>
+      </div>
+      <div class="how-grid">
+        <div class="how-card">
+          <div class="how-card__num">1</div>
+          <h3>It shows one thing</h3>
+          <p>Not your whole life. The next thing. When that’s done, the next one appears.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-card__num">2</div>
+          <h3>It makes time visible</h3>
+          <p>A countdown and a colour shift — green, amber, red — so “a few minutes” stops being imaginary.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-card__num">3</div>
+          <h3>You tap Done</h3>
+          <p>A small, real moment of completion. Then it moves on. No guilt, no streak pressure.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-card__num">4</div>
+          <h3>It works on its own</h3>
+          <p>It keeps its own list on the device. If you use Home Assistant, it can sync with that too.</p>
+        </div>
+      </div>
+
+      <div class="glow-card">
+        <div class="glow-card__visual" aria-hidden="true">
+          <div class="glow-card__device">
+            <div class="glow-card__screen">04:59</div>
+            <div class="glow-card__halo"></div>
+          </div>
+        </div>
+        <div class="glow-card__copy">
+          <p class="kicker">The gentle nudge</p>
+          <h3>A soft glow, not a shout.</h3>
+          <p>The board has a tiny RGB LED on the back. Fold a small white card behind it and the light bounces forward as a calm halo — green while you’re fine, amber when time’s nearly up, red when it’s over. No sound. No phone buzz. Just a change in the room.</p>
+          <p class="glow-card__note">This uses the LED already on the board. No extra parts. <a href="reflector.html">Print the paper reflector</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== BUILD ==================== -->
+  <section id="build" class="section section--ink">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="kicker kicker--light">Build it</p>
+        <h2>Buy one board. Plug it in. That’s v1.</h2>
+        <p class="section-head__sub">The first version uses only what is already on the CYD. No PIR, no buzzer, no soldering.</p>
+      </div>
+
+      <div class="flash" id="flash">
+        <div class="flash__grid">
+          <div class="flash__card flash__card--sun">
+            <span class="flash__tag">Easiest · nothing to install</span>
+            <h3>Flash from your browser</h3>
+            <p>Chrome or Edge on a laptop, a USB <strong>data</strong> cable, and the board. Click install, choose the port, wait about a minute. No software, no toolchain, no command line.</p>
+            <esp-web-install-button manifest="firmware/manifest.json">
+              <button slot="activate" class="btn btn--primary">Install Yeller</button>
+            </esp-web-install-button>
+            <p class="flash__note">If no port appears, hold <kbd>BOOT</kbd> while plugging the cable in. Choose “erase” for a clean start.</p>
+            <p class="flash__note">No button? Your browser blocked the installer or isn’t Chrome/Edge. You can <a href="firmware/yeller-0.1.0.bin" download>download the .bin</a> and flash it with esptool, or use the Arduino IDE.</p>
+          </div>
+
+          <div class="flash__card">
+            <span class="flash__tag">Change the code later</span>
+            <h3>Arduino IDE</h3>
+            <p>One sketch, two libraries from the Library Manager, then Upload. No PlatformIO, no project files, no configuration.</p>
+            <div class="flash__links">
+              <a class="btn btn--ghost" href="#arduino">Step-by-step</a>
+              <a class="btn btn--ghost" href="https://github.com/ndmovementcoach/yeller/tree/main/firmware/arduino/yeller">Sketch on GitHub</a>
+            </div>
+            <p class="flash__note">This is the same source the browser installer uses.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="build-grid">
+        <div class="parts">
+          <h3 class="parts__title">What you need</h3>
+          <ul class="parts__list">
+            <li><span>ESP32-2432S028R “Cheap Yellow Display”</span><span class="parts__note">~US$10–15</span></li>
+            <li><span>Micro-USB (or USB-C) data cable</span><span class="parts__note">check your board</span></li>
+            <li><span>5V USB power supply</span><span class="parts__note">any phone charger</span></li>
+            <li><span>A4/Letter card + scissors</span><span class="parts__note">for the halo</span></li>
+          </ul>
+          <p class="parts__foot">That’s the whole bill of materials. The display, touch, RGB LED and speaker footprint are all on the board.</p>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <div class="steps__num">1</div>
+            <div>
+              <h3>Flash the firmware</h3>
+              <p>Use the browser installer above. If you’d rather build it yourself, the <a href="#arduino">Arduino IDE steps are here</a> — or <code>pio run -t upload</code> in <code>firmware/</code>.</p>
+            </div>
+          </li>
+          <li>
+            <div class="steps__num">2</div>
+            <div>
+              <h3>Give it your Wi-Fi</h3>
+              <p>The screen makes its own Wi-Fi called <strong>Yeller</strong>. Join it, open <code>http://192.168.4.1</code>, and enter your 2.4&nbsp;GHz network name and password.</p>
+            </div>
+          </li>
+          <li>
+            <div class="steps__num">3</div>
+            <div>
+              <h3>Add your tasks</h3>
+              <p>Open <code>http://yeller.local</code> and type a few things in. They appear on the screen straight away. No account, no app store.</p>
+            </div>
+          </li>
+          <li>
+            <div class="steps__num">4</div>
+            <div>
+              <h3>Make the halo (optional)</h3>
+              <p>Print the <a href="reflector.html">paper reflector</a>, fold it, and sit it behind the screen. The onboard LED glows through it like a little sunrise.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <details class="trouble" id="arduino">
+        <summary>Arduino IDE, step by step</summary>
+        <div class="trouble__body">
+          <ol class="arduino-steps">
+            <li><strong>Install Arduino IDE 2.x</strong> from arduino.cc. One download; no account.</li>
+            <li><strong>Add the ESP32 boards.</strong> File → Preferences → “Additional boards manager URLs”, then paste <code>https://espressif.github.io/arduino-esp32/package_esp32_index.json</code>.</li>
+            <li><strong>Install the board package.</strong> Tools → Board → Boards Manager, search <em>esp32</em>, install “esp32 by Espressif Systems” (3.x).</li>
+            <li><strong>Install two libraries.</strong> Sketch → Include Library → Manage Libraries: <em>LovyanGFX</em> and <em>ArduinoJson</em> (7.x).</li>
+            <li><strong>Open the sketch.</strong> <code>firmware/arduino/yeller/yeller.ino</code>. Keep <code>yeller.h</code> in the same folder — the IDE opens the pair as one sketch.</li>
+            <li><strong>Pick the board.</strong> Tools → Board → ESP32 Arduino → “ESP32 Dev Module”. Tools → Partition Scheme → “Huge APP (3MB No OTA/1MB SPIFFS)”. Then select the USB port.</li>
+            <li><strong>Upload.</strong> If it hangs on “Connecting…”, hold <kbd>BOOT</kbd>, tap <kbd>EN</kbd>, release both, and upload again.</li>
+            <li><strong>First boot.</strong> Join the Wi-Fi network called <em>Yeller</em> and open <code>http://192.168.4.1</code>. Enter your own network on that page and it will restart onto it.</li>
+          </ol>
+          <p><strong>Command line instead?</strong> <code>pio run -t upload</code> inside <code>firmware/</code> compiles the identical sketch.</p>
+        </div>
+      </details>
+
+      <details class="trouble">
+        <summary>Troubleshooting</summary>
+        <div class="trouble__body">
+          <p><strong>No port shows up?</strong> Try a different USB cable — many are charge-only. Install the CH340 or CP210x USB driver if needed.</p>
+          <p><strong>Upload fails?</strong> Hold <kbd>BOOT</kbd> while plugging the board in, then try again. Make sure the board is “ESP32 Dev Module”.</p>
+          <p><strong>Can’t open yeller.local?</strong> Use the IP shown on the screen, or join the <em>Yeller</em> Wi-Fi and use <code>192.168.4.1</code>.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+  <!-- ==================== FEEDBACK ==================== -->
+  <section class="section section--feedback" id="feedback">
+    <div class="wrap feedback">
+      <div class="feedback__copy">
+        <p class="kicker">Help shape it</p>
+        <h2>Would this actually help you?</h2>
+        <p class="section-head__sub">This is a concept, not a product. I’m looking for honest reactions — especially from people with ADHD, and the people who coach or live with them.</p>
+        <ul class="feedback__prompts">
+          <li>Would you want this on your desk? Where would it live?</li>
+          <li>Is “one thing at a time” right, or would you want to see more?</li>
+          <li>Would the gentle glow help, or annoy you?</li>
+          <li>Does the Home Assistant option matter to you, or is standalone enough?</li>
+          <li>What’s missing that would make you actually use it?</li>
+        </ul>
+      </div>
+
+      <div class="feedback__card">
+        <form class="feedback-form" id="feedbackForm">
+          <label class="feedback-form__label" for="feedbackText">Your thoughts</label>
+          <textarea class="feedback-form__input" id="feedbackText" rows="7" placeholder="What works? What doesn’t? Would you use it? Be blunt — that’s the useful kind."></textarea>
+          <div class="feedback-form__row">
+            <button type="button" class="btn btn--primary" id="btnCopyFeedback">Copy feedback</button>
+            <a class="btn btn--ghost" id="btnEmailFeedback" href="mailto:?subject=Yeller%20feedback">Send by email</a>
+          </div>
+          <p class="feedback-form__hint" id="feedbackHint">Copy puts your note on the clipboard so you can paste it anywhere. “Send by email” opens your mail app.</p>
+        </form>
+        <div class="feedback__alt">
+          <p>Prefer GitHub? <a id="ghIssueLink" href="https://github.com/ndmovementcoach/yeller/issues/new?title=Yeller%20feedback&body=What%20works%3F%20What%20doesn%27t%3F%20Would%20you%20use%20it%3F" target="_blank" rel="noopener">Open a feedback issue</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== ROADMAP ==================== -->
+  <section class="section section--paper section--tight">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="kicker">Later, maybe</p>
+        <h2>Deliberately small for now.</h2>
+        <p class="section-head__sub">v1 is just the screen, the touch, and the glow. These are ideas parked for later — only if they earn their place.</p>
+      </div>
+      <div class="roadmap">
+        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Motion wake</strong><span>A PIR sensor so it lights up when you sit down.</span></div></div>
+        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Optional nudge sound</strong><span>A soft buzzer, with a mute. Off by default.</span></div></div>
+        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>A proper stand</strong><span>A small 3D-printed case or wall mount.</span></div></div>
+        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Battery + sleep</strong><span>Untethered, waking when you need it.</span></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap site-foot__inner">
+    <div class="site-foot__brand">
+      <span class="brand__mark" aria-hidden="true">Y</span>
+      <div>
+        <p class="site-foot__name">Yeller</p>
+        <p class="tiny">A concept built on the Cheap Yellow Display. MIT licensed.</p>
+      </div>
+    </div>
+    <nav class="site-foot__links" aria-label="Footer">
+      <a href="https://github.com/ndmovementcoach/yeller">Repository</a>
+      <a href="https://github.com/ndmovementcoach/yeller/tree/main/firmware/arduino/yeller">Sketch</a>
+      <a href="reflector.html">Reflector template</a>
+      <a href="#feedback">Give feedback</a>
+    </nav>
+  </div>
+</footer>
+
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script src="app.js"></script>
+</body>
+</html>

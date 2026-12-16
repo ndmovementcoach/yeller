@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yeller — paper reflector template</title>
+  <meta name="theme-color" content="#ffd23f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .ref-wrap{width:min(100% - 48px, 980px); margin: 28px auto 60px;}
+    .ref-hero{padding:24px 0 10px;}
+    .ref-hero h1{font-family:'Fraunces',Georgia,serif; font-size:clamp(1.8rem,4vw,2.8rem); line-height:1.1; margin:10px 0;}
+    .ref-hero p{color:var(--ink-2); max-width:680px; line-height:1.75; margin-top:10px;}
+    .sheet{background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; box-shadow:var(--shadow); margin:20px 0;}
+    .sheet img{width:100%; height:auto; display:block;}
+    .ref-grid{display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:24px;}
+    .ref-card{background:#fffaf0; border:1px solid var(--line); border-radius:14px; padding:20px;}
+    .ref-card h2{font-family:'Fraunces',Georgia,serif; font-size:1.3rem; margin-bottom:10px;}
+    .ref-card ol{padding-left:20px; color:var(--ink-2);}
+    .ref-card li{padding:6px 0; line-height:1.65;}
+    .ref-note{font-size:.9rem; color:var(--muted); margin-top:12px; line-height:1.7;}
+    .print-bar{display:flex; gap:10px; flex-wrap:wrap; margin:16px 0;}
+    @media (max-width:760px){.ref-grid{grid-template-columns:1fr;}}
+    @media print{
+      .site-head,.print-bar,.ref-grid,.site-foot,.no-print{display:none !important;}
+      body{background:#fff;}
+      .ref-wrap{width:100%; margin:0;}
+      .sheet{border:0; box-shadow:none; padding:0; margin:0;}
+      .ref-hero{padding:0 0 8px;}
+      .ref-hero p{font-size:10pt;}
+    }
+  </style>
+</head>
+<body>
+<header class="site-head">
+  <div class="wrap site-head__inner">
+    <a class="brand" href="index.html" aria-label="Yeller home">
+      <span class="brand__mark" aria-hidden="true">Y</span>
+      <span class="brand__name">Yeller</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="index.html#build">Build guide</a>
+      <a href="index.html#demo">Demo</a>
+      <a href="index.html#feedback" class="nav-pill">Give feedback</a>
+    </nav>
+  </div>
+</header>
+
+<main class="ref-wrap">
+  <div class="ref-hero">
+    <p class="kicker">Paper reflector</p>
+    <h1>A soft halo, using the LED already on the board.</h1>
+    <p>The CYD has a tiny RGB LED on the back. Fold a small white card behind it and the light bounces forward around the screen &mdash; green when you’re on track, amber when time’s nearly up, red when it’s over. No extra parts.</p>
+    <div class="print-bar no-print">
+      <button class="btn btn--primary" onclick="window.print()">Print this page</button>
+      <a class="btn btn--ghost" href="reflector-template-a4.pdf" download>Download PDF</a>
+      <a class="btn btn--ghost" href="reflector-template.svg" download>Download SVG</a>
+    </div>
+    <p class="ref-note no-print"><strong>Print at 100% / “Actual size”.</strong> Do not “Fit to page”. The template is 130 mm wide.</p>
+  </div>
+
+  <div class="sheet">
+    <img src="reflector-template.svg" alt="Printable Yeller reflector template, 130 mm wide by 128 mm tall, with cut, fold and slot markings" width="130mm" height="128mm">
+  </div>
+
+  <div class="ref-grid">
+    <div class="ref-card">
+      <h2>Make it</h2>
+      <ol>
+        <li><strong>Print at 100%.</strong> A4 or Letter, plain paper works; thin white card is nicer.</li>
+        <li><strong>Cut</strong> around the solid outside line.</li>
+        <li><strong>Score and fold</strong> along the dashed lines. The big panel becomes the back, the small tab becomes a foot.</li>
+        <li><strong>Cut the two slots</strong> (marked) if you want to hook it over the board’s standoffs. Tape also works.</li>
+        <li><strong>Sit the board in front</strong> so the LED on the back points at the white card. The light will spill forward as a halo.</li>
+        <li><strong>Adjust.</strong> Bend the angle until the glow looks soft and even.</li>
+      </ol>
+    </div>
+    <div class="ref-card">
+      <h2>Tips</h2>
+      <ol>
+        <li>White or matte card reflects best. Glossy paper makes a harsher spot.</li>
+        <li>If the glow is too bright, move the card back a little or use thicker card.</li>
+        <li>The LED is the ambient cue — the screen still shows the actual task and timer.</li>
+        <li>No reflector is fine too. v1 works with just the bare board.</li>
+      </ol>
+      <p class="ref-note">This is a low-tech v1. A nicer 3D-printed stand is on the roadmap.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap site-foot__inner">
+    <div class="site-foot__brand">
+      <span class="brand__mark" aria-hidden="true">Y</span>
+      <div>
+        <p class="site-foot__name">Yeller</p>
+        <p class="tiny">A concept built on the Cheap Yellow Display. MIT licensed.</p>
+      </div>
+    </div>
+    <nav class="site-foot__links" aria-label="Footer">
+      <a href="index.html">Home</a>
+      <a href="https://github.com/ndmovementcoach/yeller">Repository</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

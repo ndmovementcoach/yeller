@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130mm" height="128mm" viewBox="0 0 130 128">
+  <defs>
+    <style>
+      .note{font:3.2px 'Nunito',Arial,sans-serif; fill:#6a655c;}
+      .label{font:700 3.8px 'Nunito',Arial,sans-serif; fill:#1a1815;}
+      .small{font:2.8px 'Nunito',Arial,sans-serif; fill:#8a847a;}
+      .cut{fill:none; stroke:#1a1815; stroke-width:0.5;}
+      .fold{fill:none; stroke:#8a847a; stroke-width:0.35; stroke-dasharray:2 1.5;}
+      .slot{fill:#fff; stroke:#1a1815; stroke-width:0.4;}
+    </style>
+  </defs>
+
+  <!-- background -->
+  <rect x="0" y="0" width="130" height="128" fill="#fffdf8"/>
+
+  <!-- title -->
+  <text class="label" x="65" y="7" text-anchor="middle" font-size="5">YELLER — PAPER REFLECTOR</text>
+  <text class="note" x="65" y="12" text-anchor="middle">Print at 100% (actual size). Cut solid lines. Fold dashed lines.</text>
+
+  <!-- main reflector panel -->
+  <rect class="cut" x="15" y="18" width="100" height="72" rx="3"/>
+  <text class="label" x="65" y="52" text-anchor="middle">REFLECTOR</text>
+  <text class="note" x="65" y="58" text-anchor="middle">White side faces the board's LED</text>
+  <text class="small" x="65" y="64" text-anchor="middle">(this panel sits behind the CYD)</text>
+
+  <!-- fold line to foot -->
+  <line class="fold" x1="15" y1="90" x2="115" y2="90"/>
+  <text class="small" x="118" y="91">fold</text>
+
+  <!-- foot / stand -->
+  <rect class="cut" x="15" y="90" width="100" height="18" rx="2"/>
+  <text class="label" x="65" y="100" text-anchor="middle" font-size="3.2">FOOT (fold back)</text>
+  <text class="small" x="65" y="105" text-anchor="middle">Gives the reflector a lean angle</text>
+
+  <!-- slots for standoffs / tape guides -->
+  <rect class="slot" x="30" y="82" width="10" height="3" rx="1"/>
+  <rect class="slot" x="90" y="82" width="10" height="3" rx="1"/>
+  <text class="small" x="35" y="80" text-anchor="middle">slot</text>
+  <text class="small" x="95" y="80" text-anchor="middle">slot</text>
+
+  <!-- board outline hint -->
+  <rect x="40" y="26" width="50" height="34" rx="2" fill="none" stroke="#d8cfae" stroke-width="0.3" stroke-dasharray="1.5 1"/>
+  <text class="small" x="65" y="44" text-anchor="middle">board sits here</text>
+  <text class="small" x="65" y="48" text-anchor="middle">(screen facing you)</text>
+
+  <!-- LED glow hint -->
+  <circle cx="65" cy="30" r="3" fill="none" stroke="#f0c040" stroke-width="0.4"/>
+  <circle cx="65" cy="30" r="1" fill="#ffd23f" opacity="0.6"/>
+  <text class="small" x="65" y="24.5" text-anchor="middle">LED glow area</text>
+
+  <!-- dimensions -->
+  <line x1="15" y1="114" x2="115" y2="114" stroke="#b8ae98" stroke-width="0.3"/>
+  <line x1="15" y1="112" x2="15" y2="116" stroke="#b8ae98" stroke-width="0.3"/>
+  <line x1="115" y1="112" x2="115" y2="116" stroke="#b8ae98" stroke-width="0.3"/>
+  <text class="small" x="65" y="119" text-anchor="middle">100 mm wide</text>
+
+  <line x1="8" y1="18" x2="8" y2="108" stroke="#b8ae98" stroke-width="0.3"/>
+  <line x1="6" y1="18" x2="10" y2="18" stroke="#b8ae98" stroke-width="0.3"/>
+  <line x1="6" y1="108" x2="10" y2="108" stroke="#b8ae98" stroke-width="0.3"/>
+  <text class="small" x="7" y="65" text-anchor="middle" transform="rotate(-90 7 65)">90 mm tall (72 + 18)</text>
+
+  <text class="small" x="65" y="125" text-anchor="middle">yeller · github.com/ndmovementcoach/yeller · MIT</text>
+</svg>
