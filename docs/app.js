@@ -3,73 +3,90 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
 
-  const STORAGE = "yeller-demo-v1";
+  const STORAGE = "yeller-demo-v2";
   const DEFAULTS = [
-    { id: "t1", title: "Take meds", focus: 5, done: false },
-    { id: "t2", title: "Reply to Sam's email", focus: 15, done: false },
-    { id: "t3", title: "10-minute walk outside", focus: 10, done: false },
-    { id: "t4", title: "Start the washing", focus: 5, done: false },
+    { title: "Take meds", due: 8 * 60 },
+    { title: "Pack lunch", due: 8 * 60 + 30 },
+    { title: "Go for a walk", due: 12 * 60 + 30 },
+    { title: "Journal", due: 21 * 60 },
   ];
 
   let tasks = [];
-  let mode = "local"; // local | ha
-  let view = "now";   // now | today | done
-  let remaining = 5 * 60;
-  let total = 5 * 60;
-  let streak = 0;
-  let timer = null;
+  let deferredId = "";
+  let deferredDay = "";
+  let view = "now"; // now | today | done | connect
 
   function uid() { return "t" + Math.random().toString(36).slice(2, 9); }
-  function save() { try { localStorage.setItem(STORAGE, JSON.stringify({ tasks, mode, remaining, total, streak })); } catch (e) {} }
+  function dayStr(d = new Date()) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function today() { return dayStr(); }
+  function nowMinutes() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function hhmm(m) {
+    m = Math.max(0, Math.floor(m));
+    return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  }
+  function fmtSpan(mins) {
+    mins = Math.abs(mins);
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (h && m) return h + "h " + String(m).padStart(2, "0") + "m";
+    if (h) return h + "h";
+    return m + "m";
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function save() {
+    try { localStorage.setItem(STORAGE, JSON.stringify({ tasks, deferredId, deferredDay })); } catch (e) {}
+  }
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE);
       if (!raw) return false;
       const d = JSON.parse(raw);
       if (!Array.isArray(d.tasks) || !d.tasks.length) return false;
-      tasks = d.tasks.map(t => ({ id: t.id || uid(), title: String(t.title || "Task"), focus: Math.max(1, +t.focus || 15), done: !!t.done }));
-      mode = d.mode === "ha" ? "ha" : "local";
-      remaining = Math.max(0, +d.remaining || 0);
-      total = Math.max(1, +d.total || 1);
-      streak = Math.max(0, +d.streak || 0);
+      tasks = d.tasks.map(t => ({
+        id: t.id || uid(),
+        title: String(t.title || "Reminder").slice(0, 80),
+        due: Math.max(0, Math.min(1439, +t.due || 0)),
+        doneDay: typeof t.doneDay === "string" ? t.doneDay : ""
+      }));
+      deferredId = typeof d.deferredId === "string" ? d.deferredId : "";
+      deferredDay = typeof d.deferredDay === "string" ? d.deferredDay : "";
       return true;
     } catch (e) { return false; }
   }
+  function seedTasks() {
+    tasks = DEFAULTS.map(t => ({ id: uid(), title: t.title, due: t.due, doneDay: "" }));
+    deferredId = ""; deferredDay = "";
+  }
   function reset() {
-    tasks = DEFAULTS.map(t => ({ ...t, id: uid() }));
-    mode = "local"; streak = 0;
-    remaining = tasks[0].focus * 60; total = remaining;
+    seedTasks();
     view = "now";
     save(); render(); toast("Back to the demo list.");
   }
 
-  function current() { return tasks.find(t => !t.done) || null; }
-  function openTasks() { return tasks.filter(t => !t.done); }
-  function doneTasks() { return tasks.filter(t => t.done); }
+  function isDoneToday(t) { return !!t.doneDay && t.doneDay === today(); }
+  function isDeferred(t) { return !!deferredId && t.id === deferredId && deferredDay === today(); }
+  function doneTodayCount() { return tasks.filter(isDoneToday).length; }
+  function openTodayCount() { return tasks.filter(t => !isDoneToday(t)).length; }
 
-  function ensureTimer() {
-    const c = current();
-    if (!c) { remaining = 0; total = 1; return; }
-    // if remaining is out of sync (e.g. after load with different current), clamp
-    if (remaining > c.focus * 60 * 3) { remaining = c.focus * 60; total = remaining; }
-    if (total <= 0) { total = c.focus * 60; remaining = total; }
+  function pickCurrent() {
+    const nm = nowMinutes();
+    const open = tasks.filter(t => !isDoneToday(t) && !isDeferred(t));
+    const overdue = open.filter(t => t.due > 0 && t.due <= nm).sort((a, b) => a.due - b.due);
+    if (overdue.length) return overdue[0];
+    const upcoming = open.filter(t => t.due > nm).sort((a, b) => a.due - b.due);
+    if (upcoming.length) return upcoming[0];
+    return open.find(t => t.due === 0) || null;
   }
 
-  function fmt(sec) {
-    sec = Math.max(0, Math.floor(sec));
-    const m = String(Math.floor(sec / 60)).padStart(2, "0");
-    const s = String(sec % 60).padStart(2, "0");
-    return m + ":" + s;
-  }
-
-  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
-
+  let toastTimer = null;
   function toast(msg) {
     const el = $("#screenToast");
     el.textContent = msg;
     el.classList.add("is-show");
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.remove("is-show"), 1600);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-show"), 1600);
   }
 
   function confetti() {
@@ -79,25 +96,32 @@
     c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5";
     host.appendChild(c);
     const ctx = c.getContext("2d");
-    const parts = Array.from({length: 40}, () => ({
-      x: c.width * (0.2 + Math.random()*0.6), y: c.height*0.45,
-      vx: (Math.random()-0.5)*5, vy: -Math.random()*5 - 2,
-      g: 0.18 + Math.random()*0.1, s: 4+Math.random()*5,
-      r: Math.random()*Math.PI, vr: (Math.random()-0.5)*0.2,
-      col: ["#ffd23f","#f0a800","#4aa06a","#5a8fc7","#e07a5a"][Math.floor(Math.random()*5)]
+    const parts = Array.from({ length: 40 }, () => ({
+      x: c.width * (0.2 + Math.random() * 0.6), y: c.height * 0.45,
+      vx: (Math.random() - 0.5) * 5, vy: -Math.random() * 5 - 2,
+      g: 0.18 + Math.random() * 0.1, s: 4 + Math.random() * 5,
+      r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.2,
+      col: ["#ffd23f", "#f0a800", "#4aa06a", "#5a8fc7", "#e07a5a"][Math.floor(Math.random() * 5)]
     }));
     let frame = 0;
-    function step(){
-      ctx.clearRect(0,0,c.width,c.height);
-      parts.forEach(p=>{ p.vy+=p.g; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.fillStyle=p.col; ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6); ctx.restore(); });
-      if(++frame < 70) requestAnimationFrame(step); else c.remove();
+    function step() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      parts.forEach(p => {
+        p.vy += p.g; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.col; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6); ctx.restore();
+      });
+      if (++frame < 70) requestAnimationFrame(step); else c.remove();
     }
     requestAnimationFrame(step);
   }
+
   function render() {
-    const c = current();
-    const open = openTasks();
-    const done = doneTasks();
+    const nm = nowMinutes();
+    const c = pickCurrent();
+    const done = tasks.filter(isDoneToday);
+    const open = tasks.filter(t => !isDoneToday(t) && !isDeferred(t))
+      .sort((a, b) => (a.due || 1440) - (b.due || 1440));
 
     // tabs
     $$(".screen-ui__tab[data-view]").forEach(btn => {
@@ -109,31 +133,47 @@
     $("#viewNow").hidden = view !== "now";
     $("#viewToday").hidden = view !== "today";
     $("#viewDone").hidden = view !== "done";
+    $("#viewConnect").hidden = view !== "connect";
 
     // now view
+    const timerEl = $("#nowTimer");
+    const fillEl = $("#nowFill");
+    const markerEl = $("#nowMarker");
     if (c) {
-      $("#nowLabel").textContent = "Right now";
+      const late = c.due > 0 && nm >= c.due;
+      const soon = c.due > 0 && !late && nm >= c.due - 60;
+      $("#nowLabel").textContent = late ? "Overdue" : (soon ? "Coming up" : "Next up");
       $("#nowTask").textContent = c.title;
-      $("#nowTimer").textContent = fmt(remaining);
-      const pct = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0;
-      $("#nowFill").style.width = (pct * 100) + "%";
-      const fill = $("#nowFill");
-      if (remaining <= 0) fill.style.background = "linear-gradient(90deg,#e07a5a,#d0614a)";
-      else if (remaining <= 120) fill.style.background = "linear-gradient(90deg,#f0c040,#e8a900)";
-      else fill.style.background = "linear-gradient(90deg,#7bc67e,#9fd86a)";
-      $("#nowTimer").style.color = remaining <= 0 ? "#c4503a" : "#1a1815";
-      const idx = tasks.filter(t => !t.done).indexOf(c);
-      $("#nowStep").textContent = (idx + 1) + " of " + open.length;
-      $("#nowStreak").textContent = streak + " done today";
-      $("#btnDone").disabled = false; $("#btnSnooze").disabled = false; $("#btnSkip").disabled = false;
+      timerEl.textContent = c.due ? hhmm(c.due) : "ANY TIME";
+      timerEl.style.color = late ? "#c4503a" : (soon ? "#b77b00" : "#1a1815");
+      if (c.due) {
+        $("#nowStatus").textContent = late ? ("Late by " + fmtSpan(nm - c.due)) : ("Due in " + fmtSpan(c.due - nm));
+        markerEl.hidden = false;
+        markerEl.style.left = Math.min(100, (c.due / 1440) * 100) + "%";
+      } else {
+        $("#nowStatus").textContent = "Any time today";
+        markerEl.hidden = true;
+      }
+      fillEl.style.width = Math.min(100, (nm / 1440) * 100) + "%";
+      fillEl.style.background = late
+        ? "linear-gradient(90deg,#e07a5a,#d0614a)"
+        : (soon ? "linear-gradient(90deg,#f0c040,#e8a900)" : "linear-gradient(90deg,#7bc67e,#9fd86a)");
+      const left = openTodayCount();
+      $("#nowLeft").textContent = left + " left today";
+      $("#btnDone").disabled = false;
+      $("#btnLater").disabled = false;
     } else {
       $("#nowLabel").textContent = "All clear";
-      $("#nowTask").textContent = "Nothing on the list";
-      $("#nowTimer").textContent = "00:00";
-      $("#nowFill").style.width = "0%";
-      $("#nowStep").textContent = "0 of 0";
-      $("#nowStreak").textContent = streak + " done today";
-      $("#btnDone").disabled = true; $("#btnSnooze").disabled = true; $("#btnSkip").disabled = true;
+      $("#nowTask").textContent = "Nothing left today";
+      timerEl.textContent = "--:--";
+      timerEl.style.color = "#8a847a";
+      fillEl.style.width = "100%";
+      fillEl.style.background = "linear-gradient(90deg,#cfc7b4,#ded7c6)";
+      markerEl.hidden = true;
+      $("#nowStatus").textContent = "Done for today";
+      $("#nowLeft").textContent = done.length + " done today";
+      $("#btnDone").disabled = true;
+      $("#btnLater").disabled = true;
     }
 
     // today list
@@ -143,7 +183,7 @@
       const li = document.createElement("li");
       const cur = c && t.id === c.id;
       if (cur) li.className = "is-current";
-      li.innerHTML = '<span class="screen-list__dot" aria-hidden="true"></span><span class="screen-list__name">' + esc(t.title) + '</span><span class="screen-list__time">' + t.focus + ' min</span>';
+      li.innerHTML = '<span class="screen-list__dot" aria-hidden="true"></span><span class="screen-list__name">' + esc(t.title) + '</span><span class="screen-list__time">' + (t.due ? hhmm(t.due) : "any") + '</span>';
       tl.appendChild(li);
     });
     if (!open.length) tl.innerHTML = '<li><span class="screen-list__name" style="color:#8a847a">Nothing left. Nice.</span></li>';
@@ -153,7 +193,7 @@
     dl.innerHTML = "";
     done.forEach(t => {
       const li = document.createElement("li");
-      li.innerHTML = '<span class="screen-list__check" aria-hidden="true">&#10003;</span><span class="screen-list__name">' + esc(t.title) + '</span>';
+      li.innerHTML = '<span class="screen-list__check" aria-hidden="true">&#10003;</span><span class="screen-list__name">' + esc(t.title) + '</span><span class="screen-list__time">' + (t.due ? hhmm(t.due) : "any") + '</span>';
       dl.appendChild(li);
     });
     $("#doneEmpty").style.display = done.length ? "none" : "block";
@@ -161,109 +201,82 @@
     // side list
     const list = $("#taskList");
     list.innerHTML = "";
-    tasks.forEach(t => {
+    tasks.slice().sort((a, b) => (a.due || 1440) - (b.due || 1440)).forEach(t => {
+      const doneToday = isDoneToday(t);
+      const cur = c && t.id === c.id && !doneToday;
+      const meta = doneToday ? "done today" : (isDeferred(t) ? "later" : (t.due ? hhmm(t.due) : "any time"));
       const li = document.createElement("li");
-      const cur = c && t.id === c.id && !t.done;
-      li.innerHTML = '<span class="task-list__name' + (t.done ? ' is-done' : '') + '">' + esc(t.title) + '</span>'
-        + '<span class="task-list__meta">' + (t.done ? 'done' : t.focus + ' min') + '</span>'
-        + (!t.done && !cur ? ' <button class="task-list__btn task-list__btn--pick" data-pick="'+esc(t.id)+'">Focus</button>' : '')
-        + (!t.done ? ' <button class="task-list__btn" data-done="'+esc(t.id)+'">Done</button>' : '');
+      li.innerHTML = '<span class="task-list__name' + (doneToday ? ' is-done' : '') + '">' + esc(t.title) + '</span>'
+        + '<span class="task-list__meta">' + meta + '</span>'
+        + (!doneToday ? ' <button class="task-list__btn' + (cur ? ' task-list__btn--pick' : '') + '" data-later="' + esc(t.id) + '">Later</button>' : '')
+        + (!doneToday ? ' <button class="task-list__btn" data-done="' + esc(t.id) + '">Done</button>' : '');
       list.appendChild(li);
     });
-
-    // mode
-    $$(".segmented__btn[data-mode]").forEach(b => {
-      const on = b.dataset.mode === mode;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-checked", on ? "true" : "false");
-    });
-    $("#modeNote").textContent = mode === "ha"
-      ? "Yeller reads a todo list from Home Assistant and marks items complete there. If HA is unreachable it keeps working from a local copy."
-      : "Tasks live on the device. No account, no cloud \u2014 it works out of the box.";
-    const ha = $("#haPanel"); ha.style.outline = mode === "ha" ? "2px solid #ffd23f" : "none";
-  }
-
-  function selectTask(id) {
-    const t = tasks.find(x => x.id === id && !x.done);
-    if (!t) return;
-    // move to front of open tasks by swapping order: simplest is to set remaining/total and mark current via order
-    tasks = tasks.filter(x => x.id !== id).concat([]);
-    // rebuild: chosen first among open, preserve done at end
-    const done = tasks.filter(x => x.done);
-    const open = [t, ...tasks.filter(x => !x.done && x.id !== id)];
-    tasks = open.concat(done);
-    remaining = t.focus * 60; total = remaining; view = "now";
-    save(); render();
   }
 
   function markDone(id) {
-    const t = tasks.find(x => x.id === id && !x.done);
+    const t = tasks.find(x => x.id === id && !isDoneToday(x));
     if (!t) return;
-    t.done = true; streak++;
-    const n = current();
-    if (n) { remaining = n.focus * 60; total = remaining; } else { remaining = 0; total = 1; }
-    save(); render(); confetti(); toast("Off the list.");
+    t.doneDay = today();
+    if (deferredId === id) { deferredId = ""; deferredDay = ""; }
+    view = "now";
+    save(); render(); confetti(); toast("Done: " + t.title);
+  }
+  function markLater(id) {
+    const t = tasks.find(x => x.id === id && !isDoneToday(x));
+    if (!t) return;
+    deferredId = id; deferredDay = today();
+    view = "now";
+    save(); render(); toast("Not now");
+  }
+  function addTask(title, due) {
+    title = title.trim();
+    if (!title) return;
+    tasks.push({ id: uid(), title: title.slice(0, 80), due: Math.max(0, Math.min(1439, due || 0)), doneDay: "" });
+    save(); render(); toast("Added.");
+  }
+  function parseMinutes(v) {
+    const p = String(v || "").split(":");
+    if (p.length !== 2) return 0;
+    return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
   }
 
-  function skip(id) {
-    const idx = tasks.findIndex(x => x.id === id && !x.done);
-    if (idx < 0) return;
-    const [t] = tasks.splice(idx, 1);
-    // place before first done, i.e. end of open list
-    const firstDone = tasks.findIndex(x => x.done);
-    if (firstDone === -1) tasks.push(t); else tasks.splice(firstDone, 0, t);
-    const n = current();
-    if (n) { remaining = n.focus * 60; total = remaining; }
-    save(); render(); toast("Skipped for now.");
-  }
-
-  function snooze() {
-    const c = current(); if (!c) return;
-    remaining += 5 * 60; total = Math.max(total, remaining);
-    save(); render(); toast("+5 minutes.");
-  }
   function bind() {
-    // nav
     const toggle = $("#navToggle");
     const nav = $("#siteNav");
     toggle.addEventListener("click", () => {
       const open = nav.classList.toggle("is-open");
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
     });
-    nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { nav.classList.remove("is-open"); toggle.setAttribute("aria-expanded","false"); }));
+    nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
+      nav.classList.remove("is-open"); toggle.setAttribute("aria-expanded", "false");
+    }));
 
-    // tabs
     $$(".screen-ui__tab[data-view]").forEach(btn => btn.addEventListener("click", () => { view = btn.dataset.view; render(); }));
+    $("#btnSetup").addEventListener("click", () => { view = view === "connect" ? "now" : "connect"; render(); });
+    $("#btnShowSetup").addEventListener("click", () => { view = "connect"; render(); });
+    $("#btnConnectBack").addEventListener("click", () => { view = "now"; render(); });
 
-    // actions
-    $("#btnDone").addEventListener("click", () => { const c = current(); if (c) markDone(c.id); });
-    $("#btnSnooze").addEventListener("click", snooze);
-    $("#btnSkip").addEventListener("click", () => { const c = current(); if (c) skip(c.id); });
+    $("#btnDone").addEventListener("click", () => { const c = pickCurrent(); if (c) markDone(c.id); });
+    $("#btnLater").addEventListener("click", () => { const c = pickCurrent(); if (c) markLater(c.id); });
     $("#btnReset").addEventListener("click", reset);
 
-    // add
     $("#addForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const inp = $("#taskInput");
       const title = inp.value.trim();
       if (!title) return;
-      tasks.push({ id: uid(), title, focus: 15, done: false });
-      if (openTasks().length === 1) { remaining = 15*60; total = remaining; }
-      inp.value = ""; save(); render(); toast("Added.");
+      addTask(title, parseMinutes($("#taskTime").value));
+      inp.value = ""; $("#taskTime").value = "";
     });
 
-    // side list actions
     $("#taskList").addEventListener("click", (e) => {
       const d = e.target.closest("[data-done]");
-      const p = e.target.closest("[data-pick]");
-      if (d) markDone(d.getAttribute("data-done"));
-      else if (p) selectTask(p.getAttribute("data-pick"));
+      const l = e.target.closest("[data-later]");
+      if (d) markDone(d.dataset.done);
+      else if (l) markLater(l.dataset.later);
     });
 
-    // mode
-    $$(".segmented__btn[data-mode]").forEach(btn => btn.addEventListener("click", () => { mode = btn.dataset.mode; save(); render(); }));
-
-    // feedback
     $("#btnCopyFeedback").addEventListener("click", async () => {
       const text = $("#feedbackText").value.trim();
       if (!text) { $("#feedbackHint").textContent = "Write a note first, then copy it."; return; }
@@ -278,7 +291,6 @@
       $("#ghIssueLink").href = "https://github.com/ndmovementcoach/yeller/issues/new?title=" + subject + "&body=" + body;
     });
 
-    // step-by-step anchor opens details
     function openTargetDetails() {
       if (!location.hash) return;
       const target = document.querySelector(location.hash);
@@ -288,32 +300,31 @@
     openTargetDetails();
   }
 
+  function tickClock() {
+    const nm = nowMinutes();
+    $("#screenClock").textContent = hhmm(nm);
+  }
+
+  let lastDay = today();
+  let lastMin = nowMinutes();
   function tick() {
-    const c = current();
-    if (c && remaining > 0) {
-      remaining--;
-      // cheap partial update
-      $("#nowTimer").textContent = fmt(remaining);
-      const pct = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0;
-      $("#nowFill").style.width = (pct * 100) + "%";
-      const fill = $("#nowFill");
-      if (remaining <= 0) fill.style.background = "linear-gradient(90deg,#e07a5a,#d0614a)";
-      else if (remaining <= 120) fill.style.background = "linear-gradient(90deg,#f0c040,#e8a900)";
-      else fill.style.background = "linear-gradient(90deg,#7bc67e,#9fd86a)";
-      $("#nowTimer").style.color = remaining <= 0 ? "#c4503a" : "#1a1815";
-      if (remaining === 0) toast("Time's up. Finish or +5.");
-      if (remaining % 15 === 0) save();
+    tickClock();
+    const d = today();
+    const m = nowMinutes();
+    if (d !== lastDay) {
+      lastDay = d;
+      deferredId = ""; deferredDay = "";
+      save(); lastMin = m; render();
+    } else if (m !== lastMin) {
+      lastMin = m;
+      render();
     }
   }
 
-  function startClock() {
-    const tickClock = () => { const d = new Date(); $("#screenClock").textContent = String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
-    tickClock(); setInterval(tickClock, 15000);
-  }
-
-  // boot
-  if (!load()) reset(); else { ensureTimer(); render(); }
+  if (!load()) seedTasks();
+  if (dayStr() !== deferredDay) { deferredId = ""; deferredDay = ""; }
   bind();
-  startClock();
+  tickClock();
+  render();
   setInterval(tick, 1000);
 })();

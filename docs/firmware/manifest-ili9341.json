@@ -1,13 +1,13 @@
 {
   "name": "Yeller (Micro-USB / ILI9341)",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "yeller-0.1.1-ili9341.bin",
+          "path": "yeller-0.2.0-ili9341.bin",
           "offset": 0
         }
       ]

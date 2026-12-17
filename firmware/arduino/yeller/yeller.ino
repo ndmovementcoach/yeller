@@ -1,20 +1,21 @@
 /*
  * Yeller — a cheap yellow screen that remembers for you.
  *
- * Board : ESP32-2432S028R ("Cheap Yellow Display", CYD)
+ * Board : ESP32-2432S028x ("Cheap Yellow Display", CYD)
  * Frame : Arduino ESP32 core 2.x / 3.x
  * Libs  : LovyanGFX and ArduinoJson 7 (install both from Library Manager)
+ *         plus the qrcodegen files beside this sketch.
  *
  * Open this folder in the Arduino IDE and press Upload.
  * Keep yeller.h beside this file.
  *
- * What v1 does
- *   - shows one task at a time, with a countdown and a progress bar
- *   - touch: Done / +5 min / Skip, plus Now / Today / Done tabs
- *   - the onboard RGB LED glows green -> amber -> red as the block runs out
+ * What v0.2 does
+ *   - one reminder at a time with a daily due time (or "any time")
+ *   - touch: Done / Later, plus Now / Today / Done tabs
+ *   - top-bar SETUP chip shows a QR code for the phone page and the IP
+ *   - onboard RGB LED: green waiting, amber due soon, red overdue, white clear
  *   - serves a small phone-friendly page at http://yeller.local
  *     (or http://192.168.4.1 when the board makes its own Wi-Fi)
- *   - optional Home Assistant todo list sync over REST
  *
  * No PIR, no buzzer, no extra parts.
  *
@@ -24,15 +25,22 @@
 #include "yeller.h"
 
 /* ------------------------------------------------------------------ */
-/*  Small helpers                                                     */
+/*  Time helpers                                                      */
 /* ------------------------------------------------------------------ */
 
-static String makeId() {
-  // short unique-ish id (good enough for a local task list)
-  uint32_t r = (uint32_t)esp_random();
-  char buf[12];
-  snprintf(buf, sizeof(buf), "%08lx", (unsigned long)r);
-  return String(buf);
+static int nowMinutes() {
+  struct tm t;
+  if (!getLocalTime(&t, 20)) return -1;
+  return t.tm_hour * 60 + t.tm_min;
+}
+
+static uint32_t todayEpochDay() {
+  struct tm t;
+  if (!getLocalTime(&t, 20)) return 0;
+  t.tm_hour = 0; t.tm_min = 0; t.tm_sec = 0; t.tm_isdst = -1;
+  time_t e = mktime(&t);
+  if (e <= 0) return 0;
+  return (uint32_t)(e / 86400);
 }
 
 static String nowClock() {
@@ -40,6 +48,59 @@ static String nowClock() {
   if (!getLocalTime(&t, 50)) return "--:--";
   char buf[8];
   strftime(buf, sizeof(buf), "%H:%M", &t);
+  return String(buf);
+}
+
+static String fmtHHMM(uint16_t m) {
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%02d:%02d", (int)(m / 60), (int)(m % 60));
+  return String(buf);
+}
+
+static String fmtSpan(int mins) {
+  if (mins < 0) mins = -mins;
+  int h = mins / 60, m = mins % 60;
+  char buf[16];
+  if (h > 0 && m > 0) snprintf(buf, sizeof(buf), "%dh %02dm", h, m);
+  else if (h > 0)     snprintf(buf, sizeof(buf), "%dh", h);
+  else                snprintf(buf, sizeof(buf), "%dm", m);
+  return String(buf);
+}
+
+static String tzLabel() {
+  if (tzMode == "sydney") return "Australia/Sydney";
+  if (tzMode == "utc")    return "UTC";
+  int a = tzOffset < 0 ? -tzOffset : tzOffset;
+  char buf[24];
+  snprintf(buf, sizeof(buf), "UTC%s%d:%02d", tzOffset >= 0 ? "+" : "-", a / 60, a % 60);
+  return String(buf);
+}
+
+static void applyTimezone() {
+  const char* tz = "AEST-10AEDT,M10.1.0,M4.1.0/3";
+  static char buf[24];
+  if (tzMode == "utc") {
+    tz = "UTC0";
+  } else if (tzMode == "manual") {
+    int a = tzOffset < 0 ? -tzOffset : tzOffset;
+    // POSIX offsets are inverted: UTC-10 means ten hours east of UTC.
+    int sign = tzOffset >= 0 ? -1 : 1;
+    if (a % 60) snprintf(buf, sizeof(buf), "UTC%c%d:%02d", sign > 0 ? '+' : '-', a / 60, a % 60);
+    else        snprintf(buf, sizeof(buf), "UTC%c%d", sign > 0 ? '+' : '-', a / 60);
+    tz = buf;
+  }
+  setenv("TZ", tz, 1);
+  tzset();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Small helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+static String makeId() {
+  uint32_t r = (uint32_t)esp_random();
+  char buf[12];
+  snprintf(buf, sizeof(buf), "%08lx", (unsigned long)r);
   return String(buf);
 }
 
@@ -53,36 +114,67 @@ static Task* findTask(const String& id) {
   return nullptr;
 }
 
-static Task* currentTask() {
-  if (currentId.length() == 0) return nullptr;
-  return findTask(currentId);
+static bool isDoneToday(const Task& t) {
+  return t.doneDay != 0 && (today == 0 || t.doneDay == today);
 }
 
-static Task* nextOpen() {
-  for (auto& t : tasks) if (!t.done) return &t;
+static bool isDeferred(const Task& t) {
+  uint32_t d = today ? today : 1;
+  return deferredId.length() && t.id == deferredId && deferredDay == d;
+}
+
+static int doneTodayCount() {
+  int n = 0;
+  for (auto& t : tasks) if (isDoneToday(t)) n++;
+  return n;
+}
+
+static int openTodayCount() {
+  int n = 0;
+  for (auto& t : tasks) if (!isDoneToday(t)) n++;
+  return n;
+}
+
+/* Choose what the screen should show: overdue timed tasks first, then the
+ * next timed one, then any untimed tasks. A task sent "Later" is skipped
+ * until tomorrow. */
+static Task* pickCurrent() {
+  int nm = nowMinutes();
+  if (nm < 0) nm = 0;
+
+  Task* best = nullptr;
+  uint16_t bestDue = 0;
+
+  for (auto& t : tasks) {
+    if (isDoneToday(t) || isDeferred(t)) continue;
+    if (t.due > 0 && t.due <= nm) {
+      if (!best || t.due < bestDue) { best = &t; bestDue = t.due; }
+    }
+  }
+  if (best) return best;
+
+  for (auto& t : tasks) {
+    if (isDoneToday(t) || isDeferred(t)) continue;
+    if (t.due > nm) {
+      if (!best || t.due < bestDue) { best = &t; bestDue = t.due; }
+    }
+  }
+  if (best) return best;
+
+  for (auto& t : tasks) {
+    if (isDoneToday(t) || isDeferred(t)) continue;
+    if (t.due == 0) return &t;
+  }
   return nullptr;
 }
 
-static int openCount() {
-  int n = 0; for (auto& t : tasks) if (!t.done) n++; return n;
-}
-static int doneCount() {
-  int n = 0; for (auto& t : tasks) if (t.done) n++; return n;
+static Task* currentTask() {
+  return pickCurrent();
 }
 
 static void ensureCurrent() {
   Task* c = currentTask();
-  if (c && !c->done) return;
-  Task* n = nextOpen();
-  if (n) {
-    currentId = n->id;
-    total = (int)n->focus * 60;
-    remaining = total;
-  } else {
-    currentId = "";
-    total = 0;
-    remaining = 0;
-  }
+  currentId = c ? c->id : "";
 }
 
 /* ------------------------------------------------------------------ */
@@ -91,23 +183,20 @@ static void ensureCurrent() {
 
 static void saveState() {
   JsonDocument doc;
-  doc["mode"] = mode;
   doc["ssid"] = ssid;
   doc["pass"] = pass;
-  doc["haUrl"] = haUrl;
-  doc["haToken"] = haToken;
-  doc["haEntity"] = haEntity;
+  doc["tzMode"] = tzMode;
+  doc["tzOffset"] = tzOffset;
   doc["currentId"] = currentId;
-  doc["remaining"] = remaining;
-  doc["total"] = total;
-  doc["streak"] = streak;
+  doc["deferredId"] = deferredId;
+  doc["deferredDay"] = deferredDay;
   JsonArray arr = doc["tasks"].to<JsonArray>();
   for (auto& t : tasks) {
     JsonObject o = arr.add<JsonObject>();
     o["id"] = t.id;
     o["title"] = t.title;
-    o["focus"] = t.focus;
-    o["done"] = t.done;
+    o["due"] = t.due;
+    o["doneDay"] = t.doneDay;
   }
   String out;
   serializeJson(doc, out);
@@ -120,24 +209,21 @@ static void loadState() {
   if (raw.length() == 0) return;
   JsonDocument doc;
   if (deserializeJson(doc, raw)) return;
-  mode = doc["mode"] | "local";
   ssid = doc["ssid"] | "";
   pass = doc["pass"] | "";
-  haUrl = doc["haUrl"] | "";
-  haToken = doc["haToken"] | "";
-  haEntity = doc["haEntity"] | "todo.yeller";
+  tzMode = doc["tzMode"] | "sydney";
+  tzOffset = doc["tzOffset"] | 600;
   currentId = doc["currentId"] | "";
-  remaining = doc["remaining"] | 0;
-  total = doc["total"] | 0;
-  streak = doc["streak"] | 0;
+  deferredId = doc["deferredId"] | "";
+  deferredDay = doc["deferredDay"] | 0;
   tasks.clear();
   JsonArray arr = doc["tasks"].as<JsonArray>();
   for (JsonObject o : arr) {
     Task t;
     t.id = o["id"] | makeId();
     t.title = o["title"] | "Task";
-    t.focus = o["focus"] | 15;
-    t.done = o["done"] | false;
+    t.due = o["due"] | 0;
+    t.doneDay = o["doneDay"] | 0;
     tasks.push_back(t);
   }
   ensureCurrent();
@@ -145,16 +231,19 @@ static void loadState() {
 
 static void seedDemo() {
   tasks.clear();
-  const char* names[] = {"Take meds", "Reply to Sam's email", "10-minute walk outside", "Start the washing"};
-  const uint16_t mins[] = {5, 15, 10, 5};
-  for (int i = 0; i < 4; i++) {
-    Task t; t.id = makeId(); t.title = names[i]; t.focus = mins[i]; t.done = false;
+  struct Seed { const char* title; uint16_t due; };
+  const Seed seeds[] = {
+    {"Take meds",     8 * 60},
+    {"Pack lunch",    8 * 60 + 30},
+    {"Go for a walk", 12 * 60 + 30},
+    {"Journal",       21 * 60},
+  };
+  for (auto& s : seeds) {
+    Task t; t.id = makeId(); t.title = s.title; t.due = s.due; t.doneDay = 0;
     tasks.push_back(t);
   }
-  streak = 0;
-  currentId = tasks.front().id;
-  total = tasks.front().focus * 60;
-  remaining = total;
+  deferredId = ""; deferredDay = 0;
+  ensureCurrent();
   view = V_NOW;
   saveState();
 }
@@ -163,197 +252,50 @@ static void seedDemo() {
 /*  Task operations                                                   */
 /* ------------------------------------------------------------------ */
 
-static void selectTask(const String& id) {
-  Task* t = findTask(id);
-  if (!t || t->done) return;
-  currentId = t->id;
-  total = (int)t->focus * 60;
-  remaining = total;
-  view = V_NOW;
-  saveState();
-}
-
 static void markDone(const String& id) {
   Task* t = findTask(id);
-  if (!t || t->done) return;
-  t->done = true;
-  streak++;
-
-  Task* next = nullptr;
-  for (auto& c : tasks) { if (!c.done) { next = &c; break; } }
-  if (next) {
-    currentId = next->id;
-    total = (int)next->focus * 60;
-    remaining = total;
-  } else {
-    currentId = "";
-    total = 0;
-    remaining = 0;
-  }
-  view = V_NOW;
-  saveState();
-
-  // Tell Home Assistant after the screen has already moved on, so the button
-  // never feels stuck. A failed update is harmless: the next sync re-reads.
-  if (mode == "ha" && haEntity.length() && haToken.length()) {
-    haUpdateItem(t->id, "completed");
-  }
-}
-
-static void skipTask(const String& id) {
-  Task* t = findTask(id);
-  if (!t || t->done) return;
-  // move to end of open list
-  Task copy = *t;
-  for (size_t i = 0; i < tasks.size(); i++) {
-    if (tasks[i].id == id) { tasks.erase(tasks.begin() + i); break; }
-  }
-  tasks.push_back(copy);
+  if (!t || isDoneToday(*t)) return;
+  if (today == 0) today = todayEpochDay();
+  t->doneDay = today ? today : 1;
+  if (deferredId == id) deferredId = "";
   ensureCurrent();
   view = V_NOW;
   saveState();
 }
 
-static void snoozeCurrent(int minutes) {
-  Task* c = currentTask();
-  if (!c) return;
-  remaining += minutes * 60;
-  total = max(total, remaining);
+static void laterTask(const String& id) {
+  if (!findTask(id)) return;
+  deferredId = id;
+  deferredDay = today ? today : 1;
+  ensureCurrent();
+  view = V_NOW;
   saveState();
 }
 
-static void addTask(const String& title, uint16_t focus) {
+static void addTask(const String& title, uint16_t due) {
   String t = title;
   t.trim();
   if (t.length() == 0) return;
   if (t.length() > 80) t = t.substring(0, 80);
-  if (focus < 1) focus = 1;
-  if (focus > 180) focus = 180;
+  if (due > 1439) due = 1439;
   Task task;
   task.id = makeId();
   task.title = t;
-  task.focus = focus;
-  task.done = false;
+  task.due = due;
+  task.doneDay = 0;
   tasks.push_back(task);
-  if (currentId.length() == 0) {
-    currentId = task.id;
-    total = (int)task.focus * 60;
-    remaining = total;
-  }
+  ensureCurrent();
   saveState();
-}
-/* ------------------------------------------------------------------ */
-/*  Home Assistant (optional)                                         */
-/* ------------------------------------------------------------------ */
-
-static String haBase() {
-  String u = haUrl;
-  u.trim();
-  while (u.endsWith("/")) u.remove(u.length() - 1);
-  return u;
-}
-
-static bool haConfigured() {
-  return mode == "ha" && haUrl.length() > 0 && haToken.length() > 0 && haEntity.length() > 0;
-}
-
-static bool httpRequest(const String& method, const String& url, const String& body, String& out, String& err) {
-  HTTPClient http;
-  WiFiClientSecure client;
-  client.setInsecure(); // v1: keep it simple; LAN/self-signed friendly
-  client.setTimeout(8000);
-  http.setTimeout(8000);
-  if (!http.begin(client, url)) { err = "connect failed"; return false; }
-  http.addHeader("Authorization", "Bearer " + haToken);
-  http.addHeader("Content-Type", "application/json");
-  int code;
-  if (method == "GET") code = http.GET();
-  else code = http.sendRequest(method.c_str(), (uint8_t*)body.c_str(), body.length());
-  if (code <= 0) { err = http.errorToString(code); http.end(); return false; }
-  out = http.getString();
-  http.end();
-  if (code < 200 || code >= 300) { err = "HTTP " + String(code); return false; }
-  return true;
-}
-
-static String taskSignature(const std::vector<Task>& list) {
-  String s;
-  for (auto& t : list) { s += t.id; s += '|'; s += t.title; s += t.done ? '1' : '0'; s += ';'; }
-  return s;
-}
-
-static bool haFetchItems(const String& entity, String& err) {
-  String url = haBase() + "/api/services/todo/get_items?return_response";
-  String body = String("{\"entity_id\":\"") + entity + "\"}";
-  String resp;
-  if (!httpRequest("POST", url, body, resp, err)) return false;
-  JsonDocument doc;
-  DeserializationError de = deserializeJson(doc, resp);
-  if (de) { err = "bad json"; return false; }
-  JsonObject svc = doc["service_response"].as<JsonObject>();
-  JsonArray items;
-  // response is keyed by entity_id
-  for (JsonPair kv : svc) {
-    if (kv.value()["items"].is<JsonArray>()) { items = kv.value()["items"].as<JsonArray>(); break; }
-  }
-  if (items.isNull()) { err = "no items"; return false; }
-
-  String before = taskSignature(tasks);
-  std::vector<Task> next;
-  for (JsonObject it : items) {
-    String status = it["status"] | "needs_action";
-    if (status == "completed") continue; // keep the screen focused on open items
-    Task t;
-    String defId = String("ha_") + makeId();
-    t.id = it["uid"] | defId;
-    t.title = it["summary"] | "Task";
-    t.focus = 15;
-    t.done = false;
-    next.push_back(t);
-  }
-  // if HA returns nothing open, keep list empty (honest)
-  tasks = next;
-  bool kept = false;
-  for (auto& t : tasks) { if (t.id == currentId) { kept = true; break; } }
-  if (!kept) {
-    currentId = tasks.empty() ? "" : tasks.front().id;
-    total = tasks.empty() ? 0 : tasks.front().focus * 60;
-    remaining = total;
-  }
-  haChanged = (taskSignature(tasks) != before);
-  return true;
-}
-
-bool haUpdateItem(const String& item, const char* status) {
-  if (!haConfigured()) return false;
-  String url = haBase() + "/api/services/todo/update_item";
-  JsonDocument doc;
-  doc["entity_id"] = haEntity;
-  doc["item"] = item;
-  doc["status"] = status;
-  String body; serializeJson(doc, body);
-  String resp, err;
-  return httpRequest("POST", url, body, resp, err);
-}
-
-static void haSync() {
-  if (!haConfigured()) return;
-  if (WiFi.status() != WL_CONNECTED) { haOk = false; haError = "no wifi"; return; }
-  String err;
-  if (haFetchItems(haEntity, err)) {
-    haOk = true;
-    haError = "";
-    if (haChanged) saveState();
-  } else {
-    haOk = false;
-    haError = err;
-  }
-  lastHaSync = millis();
 }
 
 /* ------------------------------------------------------------------ */
 /*  Display                                                           */
 /* ------------------------------------------------------------------ */
+
+static String portalUrl() {
+  if (apMode) return String("http://") + WiFi.softAPIP().toString();
+  return String("http://") + WiFi.localIP().toString();
+}
 
 static void drawTopBar() {
   tft.fillRect(0, 0, 320, 28, C_SUN);
@@ -361,11 +303,15 @@ static void drawTopBar() {
   tft.setTextDatum(lgfx::textdatum_t::middle_left);
   tft.setFont(&fonts::Font2);
   tft.drawString("YELLER", 10, 14);
+
   tft.setTextDatum(lgfx::textdatum_t::middle_right);
-  String right = nowClock();
-  if (WiFi.status() == WL_CONNECTED) right += "  WiFi";
-  else if (apMode) right += "  AP";
-  tft.drawString(right, 310, 14);
+  tft.drawString(nowClock(), 246, 14);
+
+  // SETUP chip — tapping anywhere on the right of the top bar opens it
+  tft.fillRoundRect(254, 4, 58, 20, 6, C_INK);
+  tft.setTextColor(C_SUN, C_INK);
+  tft.setTextDatum(lgfx::textdatum_t::middle_center);
+  tft.drawString("SETUP", 283, 14);
 }
 
 static void drawTabs() {
@@ -393,18 +339,16 @@ static void drawButton(int x, int y, int w, int h, uint16_t bg, const char* labe
   tft.drawString(label, x + w / 2, y + h / 2);
 }
 
-static void drawProgress(int x, int y, int w, int h, float pct, uint16_t fill) {
-  if (pct < 0) pct = 0; if (pct > 1) pct = 1;
-  tft.drawRoundRect(x, y, w, h, h/2, C_LINE);
-  int inner = (int)((w - 4) * pct);
-  if (inner > 0) tft.fillRoundRect(x + 2, y + 2, inner, h - 4, h/2 - 2, fill);
-}
-
-static String fmtMMSS(int sec) {
-  if (sec < 0) sec = 0;
-  int m = sec / 60; int s = sec % 60;
-  char buf[8]; snprintf(buf, sizeof(buf), "%02d:%02d", m, s);
-  return String(buf);
+static void drawDayBar(int x, int y, int w, int h, int nowMin, int dueMin, uint16_t fill) {
+  if (nowMin < 0) nowMin = 0;
+  if (nowMin > 1439) nowMin = 1439;
+  tft.drawRoundRect(x, y, w, h, h / 2, C_LINE);
+  int inner = (int)((w - 4) * (float)nowMin / 1440.0f);
+  if (inner > 0) tft.fillRoundRect(x + 2, y + 2, inner, h - 4, h / 2 - 2, fill);
+  if (dueMin > 0) {
+    int mx = x + 2 + (int)((w - 4) * (float)dueMin / 1440.0f);
+    tft.fillRect(mx - 1, y - 3, 2, h + 6, C_INK);
+  }
 }
 
 static void drawNow() {
@@ -414,12 +358,18 @@ static void drawNow() {
     tft.setTextColor(C_MUTED, C_BG);
     tft.setTextDatum(lgfx::textdatum_t::middle_center);
     tft.setFont(&fonts::Font4);
-    tft.drawString("All clear", 160, 110);
+    tft.drawString("All clear", 160, 108);
     tft.setFont(&fonts::Font2);
-    tft.drawString("Add a task from the web page.", 160, 140);
-    drawButton(90, 170, 140, 40, C_SUN, "Refresh");
+    tft.drawString("Nothing left for today.", 160, 138);
+    drawButton(90, 170, 140, 40, C_SUN, "Phone page");
     return;
   }
+
+  int nm = nowMinutes();
+  if (nm < 0) nm = 0;
+  bool late = (c->due > 0 && nm >= (int)c->due);
+  bool soon = (c->due > 0 && !late && nm >= (int)c->due - 60);
+  int left = openTodayCount();
 
   // title
   tft.setTextColor(C_INK, C_BG);
@@ -427,64 +377,70 @@ static void drawNow() {
   tft.setFont(&fonts::Font4);
   String title = c->title;
   if (title.length() > 22) title = title.substring(0, 21) + "...";
-  tft.drawString(title, 14, 66);
+  tft.drawString(title, 14, 64);
 
-  // timer
-  tft.setTextDatum(lgfx::textdatum_t::top_left);
-  tft.setTextColor(remaining <= 0 ? C_RED : C_INK, C_BG);
-  tft.setFont(&fonts::Font7);
-  tft.drawString(fmtMMSS(remaining), 14, 96);
+  if (c->due > 0) {
+    // due time, big
+    tft.setTextDatum(lgfx::textdatum_t::top_left);
+    tft.setTextColor(late ? C_RED : C_INK, C_BG);
+    tft.setFont(&fonts::Font7);
+    tft.drawString(fmtHHMM(c->due), 14, 94);
 
-  // progress bar
-  float pct = (total > 0) ? (float)remaining / (float)total : 0;
-  uint16_t fill = (remaining <= 0) ? C_RED : (remaining <= 120 ? C_SUNDEEP : C_GREEN);
-  drawProgress(14, 160, 292, 14, pct, fill);
+    // status line
+    tft.setFont(&fonts::Font2);
+    tft.setTextColor(late ? C_RED : (soon ? C_SUNDEEP : C_MUTED), C_BG);
+    String line;
+    if (late)       line = "Late by " + fmtSpan(nm - (int)c->due);
+    else if (soon)  line = "Due in " + fmtSpan((int)c->due - nm);
+    else            line = "Due in " + fmtSpan((int)c->due - nm);
+    line += "  ·  " + String(left) + (left == 1 ? " left" : " left");
+    tft.drawString(line, 14, 138);
+
+    drawDayBar(14, 158, 292, 10, nm, c->due, late ? C_RED : (soon ? C_SUNDEEP : C_GREEN));
+  } else {
+    tft.setTextDatum(lgfx::textdatum_t::top_left);
+    tft.setTextColor(C_INK, C_BG);
+    tft.setFont(&fonts::Font4);
+    tft.drawString("ANY TIME", 14, 100);
+    tft.setFont(&fonts::Font2);
+    tft.setTextColor(C_MUTED, C_BG);
+    tft.drawString(String(left) + " left today", 14, 138);
+    drawDayBar(14, 158, 292, 10, nm, 0, C_SUN);
+  }
 
   // buttons
-  drawButton(10, 186, 96, 44, C_GREEN, "Done", C_WHITE);
-  drawButton(114, 186, 96, 44, C_SUN, "+5 min");
-  drawButton(218, 186, 92, 44, 0xEF5D, "Skip");
-
-  // streak / status
-  tft.setTextDatum(lgfx::textdatum_t::bottom_left);
-  tft.setFont(&fonts::Font2);
-  tft.setTextColor(C_MUTED, C_BG);
-  String foot = String("streak ") + String((int)streak);
-  if (mode == "ha") { foot += haOk ? "  HA ok" : "  HA offline"; }
-  tft.drawString(foot, 14, 184);
-}
-
-static void drawNowDynamic() {
-  // update timer/progress without full redraw
-  if (view != V_NOW) return;
-  Task* c = currentTask();
-  if (!c) return;
-  tft.fillRect(14, 96, 200, 54, C_BG);
-  tft.setTextDatum(lgfx::textdatum_t::top_left);
-  tft.setTextColor(remaining <= 0 ? C_RED : C_INK, C_BG);
-  tft.setFont(&fonts::Font7);
-  tft.drawString(fmtMMSS(remaining), 14, 96);
-  float pct = (total > 0) ? (float)remaining / (float)total : 0;
-  uint16_t fill = (remaining <= 0) ? C_RED : (remaining <= 120 ? C_SUNDEEP : C_GREEN);
-  // clear and redraw bar area
-  tft.fillRect(14, 160, 292, 14, C_BG);
-  drawProgress(14, 160, 292, 14, pct, fill);
+  drawButton(10, 186, 148, 44, C_GREEN, "Done", C_WHITE);
+  drawButton(166, 186, 144, 44, C_SUN, "Later");
 }
 
 static void drawList(bool doneList) {
   tft.fillRect(0, 56, 320, 184, C_BG);
+  std::vector<Task*> list;
+  for (auto& t : tasks) {
+    if (doneList ? isDoneToday(t) : !isDoneToday(t)) {
+      if (!doneList && isDeferred(t)) continue;
+      list.push_back(&t);
+    }
+  }
+  std::sort(list.begin(), list.end(), [](Task* a, Task* b) {
+    uint16_t da = a->due ? a->due : 1440;
+    uint16_t db = b->due ? b->due : 1440;
+    return da < db;
+  });
+
   tft.setTextDatum(lgfx::textdatum_t::top_left);
   tft.setFont(&fonts::Font2);
-  int y = 64;
+  int y = 68;
   int shown = 0;
-  for (auto& t : tasks) {
-    if (t.done != doneList) continue;
-    if (y > 200) { tft.setTextColor(C_MUTED, C_BG); tft.drawString("...", 14, y); break; }
-    bool cur = (!doneList && t.id == currentId);
-    if (cur) { tft.fillRoundRect(8, y - 4, 304, 24, 6, 0xFFEF); }
-    tft.setTextColor(doneList ? C_MUTED : C_INK, cur ? 0xFFEF : C_BG);
-    String line = String(doneList ? "[x] " : (cur ? "> " : "- ")) + t.title;
-    if (line.length() > 28) line = line.substring(0, 27) + "...";
+  for (Task* t : list) {
+    if (y > 198) { tft.setTextColor(C_MUTED, C_BG); tft.drawString("...", 14, y); break; }
+    bool cur = (!doneList && t->id == currentId);
+    if (cur) tft.fillRoundRect(8, y - 4, 304, 24, 6, 0xFFEF);
+    uint16_t bg = cur ? 0xFFEF : C_BG;
+    tft.setTextColor(doneList ? C_MUTED : C_INK, bg);
+    String time = t->due ? fmtHHMM(t->due) : String("any");
+    String line = time + "  " + t->title;
+    if (line.length() > 29) line = line.substring(0, 28) + "...";
     tft.drawString(line, 14, y);
     y += 28;
     shown++;
@@ -492,13 +448,54 @@ static void drawList(bool doneList) {
   if (shown == 0) {
     tft.setTextColor(C_MUTED, C_BG);
     tft.setTextDatum(lgfx::textdatum_t::middle_center);
-    tft.drawString(doneList ? "Nothing done yet." : "No tasks left.", 160, 130);
+    tft.drawString(doneList ? "Nothing done yet today." : "No reminders left today.", 160, 130);
   }
   if (!doneList) {
     tft.setTextColor(C_MUTED, C_BG);
     tft.setTextDatum(lgfx::textdatum_t::bottom_left);
-    tft.drawString("Tap a task on the web page to focus it.", 10, 236);
+    tft.drawString("Tap SETUP for the phone page.", 10, 236);
   }
+}
+
+static void drawConnect() {
+  tft.fillRect(0, 56, 320, 184, C_BG);
+  String url = portalUrl();
+
+  tft.setTextColor(C_MUTED, C_BG);
+  tft.setTextDatum(lgfx::textdatum_t::middle_center);
+  tft.setFont(&fonts::Font2);
+  tft.drawString("Scan to add reminders", 160, 66);
+
+  const int MAXV = 6;
+  uint8_t qrcode[qrcodegen_BUFFER_LEN_FOR_VERSION(MAXV)];
+  uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(MAXV)];
+  bool ok = qrcodegen_encodeText(url.c_str(), temp, qrcode, qrcodegen_Ecc_MEDIUM,
+                                 1, MAXV, qrcodegen_Mask_AUTO, true);
+  if (ok) {
+    int size = qrcodegen_getSize(qrcode);
+    int scale = 4;
+    while (size * scale > 116 && scale > 2) scale--;
+    int px = size * scale;
+    int left = (320 - px) / 2;
+    int top = 74;
+    tft.fillRect(left - 4, top - 4, px + 8, px + 8, C_WHITE);
+    for (int yy = 0; yy < size; yy++) {
+      for (int xx = 0; xx < size; xx++) {
+        if (qrcodegen_getModule(qrcode, xx, yy)) {
+          tft.fillRect(left + xx * scale, top + yy * scale, scale, scale, C_INK);
+        }
+      }
+    }
+    tft.setTextColor(C_INK, C_BG);
+    tft.setTextDatum(lgfx::textdatum_t::middle_center);
+    tft.drawString(url, 160, 196);
+  } else {
+    tft.setTextColor(C_RED, C_BG);
+    tft.setTextDatum(lgfx::textdatum_t::middle_center);
+    tft.drawString(url, 160, 140);
+  }
+
+  drawButton(110, 210, 100, 26, C_SUN, "Back");
 }
 
 static void render() {
@@ -507,7 +504,8 @@ static void render() {
   drawTabs();
   if (view == V_NOW) drawNow();
   else if (view == V_TODAY) drawList(false);
-  else drawList(true);
+  else if (view == V_DONE) drawList(true);
+  else drawConnect();
 
   if (toastMsg.length() && (int32_t)(millis() - toastUntil) < 0) {
     tft.fillRoundRect(40, 100, 240, 36, 8, C_INK);
@@ -522,10 +520,13 @@ static void render() {
 static void updateLed() {
   Task* c = currentTask();
   LedState s = LED_IDLE;
-  if (!c) s = LED_IDLE;
-  else if (remaining <= 0) s = LED_OVER;
-  else if (remaining <= 120) s = LED_SOON;
-  else s = LED_OK;
+  if (c) {
+    int nm = nowMinutes();
+    if (nm < 0) nm = 0;
+    if (c->due > 0 && nm >= (int)c->due) s = LED_OVER;
+    else if (c->due > 0 && nm >= (int)c->due - 60) s = LED_SOON;
+    else s = LED_OK;
+  }
   if (s == ledDrawn) return;
   ledDrawn = s;
   auto setc = [&](bool r, bool g, bool b){
@@ -550,6 +551,15 @@ static bool inRect(int16_t x, int16_t y, int rx, int ry, int rw, int rh) {
 }
 
 static void handleTouch(int16_t x, int16_t y) {
+  // top bar: SETUP chip (or anywhere right of the clock)
+  if (y < 28) {
+    if (x >= 250) {
+      view = (view == V_CONNECT) ? V_NOW : V_CONNECT;
+      render();
+    }
+    return;
+  }
+
   // tabs
   if (y >= 28 && y < 56) {
     int idx = x / 106;
@@ -559,24 +569,25 @@ static void handleTouch(int16_t x, int16_t y) {
     return;
   }
 
+  if (view == V_CONNECT) {
+    if (inRect(x, y, 110, 210, 100, 26)) { view = V_NOW; render(); }
+    return;
+  }
+
   if (view != V_NOW) return;
   Task* c = currentTask();
   if (!c) {
-    if (inRect(x, y, 90, 170, 140, 40)) { render(); }
+    if (inRect(x, y, 90, 170, 140, 40)) { view = V_CONNECT; render(); }
     return;
   }
-  if (inRect(x, y, 10, 186, 96, 44)) {
+  if (inRect(x, y, 10, 186, 148, 44)) {
     String name = c->title;
     markDone(c->id);
     toast("Done: " + name, 1200);
     render();
-  } else if (inRect(x, y, 114, 186, 96, 44)) {
-    snoozeCurrent(5);
-    toast("+5 minutes", 900);
-    render();
-  } else if (inRect(x, y, 218, 186, 92, 44)) {
-    skipTask(c->id);
-    toast("Skipped for now", 900);
+  } else if (inRect(x, y, 166, 186, 144, 44)) {
+    laterTask(c->id);
+    toast("Not now", 900);
     render();
   }
 }
@@ -593,24 +604,25 @@ static void sendOk() { sendJson("{\"ok\":true}"); }
 static String stateJson() {
   JsonDocument doc;
   doc["version"] = YELLER_VERSION;
-  doc["mode"] = mode;
   doc["wifi"] = (WiFi.status() == WL_CONNECTED) ? "connected" : (apMode ? "AP" : "off");
   doc["ssid"] = (WiFi.status() == WL_CONNECTED) ? WiFi.SSID() : ssid;
   doc["ip"] = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
-  doc["haOk"] = haOk;
-  doc["haError"] = haError;
-  doc["haUrl"] = haUrl;
-  doc["haEntity"] = haEntity;
-  doc["currentId"] = currentId;
-  doc["remaining"] = remaining;
-  doc["total"] = total;
-  doc["streak"] = streak;
-  doc["clock"] = nowClock();
   doc["apMode"] = apMode;
+  doc["clock"] = nowClock();
+  doc["now"] = nowMinutes();
+  doc["today"] = today;
+  doc["currentId"] = currentId;
+  doc["doneCount"] = doneTodayCount();
+  doc["tzMode"] = tzMode;
+  doc["tzOffset"] = tzOffset;
+  doc["tzLabel"] = tzLabel();
   JsonArray arr = doc["tasks"].to<JsonArray>();
   for (auto& t : tasks) {
     JsonObject o = arr.add<JsonObject>();
-    o["id"] = t.id; o["title"] = t.title; o["focus"] = t.focus; o["done"] = t.done;
+    o["id"] = t.id;
+    o["title"] = t.title;
+    o["due"] = t.due;
+    o["doneToday"] = isDoneToday(t);
   }
   String out; serializeJson(doc, out); return out;
 }
@@ -623,40 +635,49 @@ static void handleHealth() { sendJson(String("{\"ok\":true,\"version\":\"") + YE
 
 static void handleAdd() {
   String title = server.arg("title");
-  uint16_t focus = (uint16_t) constrain(server.arg("focus").toInt(), 1, 180);
-  if (focus == 0) focus = 15;
-  addTask(title, focus);
+  uint16_t due = (uint16_t) constrain(server.arg("due").toInt(), 0, 1439);
+  addTask(title, due);
+  updateLed();
   render();
   sendJson(stateJson());
 }
 
 static void handleDone() {
   String id = server.arg("id");
-  if (id.length()) { Task* t = findTask(id); String name = t ? t->title : String(""); markDone(id); if (name.length()) toast("Done: " + name, 1000); }
-  render(); sendJson(stateJson());
+  if (id.length()) {
+    Task* t = findTask(id);
+    String name = t ? t->title : String("");
+    markDone(id);
+    if (name.length()) toast("Done: " + name, 1000);
+  }
+  updateLed();
+  render();
+  sendJson(stateJson());
 }
-static void handleSkip() {
+
+static void handleLater() {
   String id = server.arg("id");
-  if (id.length()) skipTask(id);
-  render(); sendJson(stateJson());
+  if (id.length()) laterTask(id);
+  updateLed();
+  render();
+  sendJson(stateJson());
 }
-static void handleSnooze() {
-  snoozeCurrent(5);
-  render(); sendJson(stateJson());
-}
-static void handleReset() { seedDemo(); render(); sendJson(stateJson()); }
-static void handleHaSync() { haSync(); render(); sendJson(stateJson()); }
+
+static void handleReset() { seedDemo(); updateLed(); render(); sendJson(stateJson()); }
 static void handleReboot() { sendOk(); rebootAt = millis() + 600; }
 
 static void handleSettings() {
-  if (server.hasArg("mode")) {
-    String m = server.arg("mode"); if (m == "ha" || m == "local") mode = m;
-  }
   if (server.hasArg("ssid")) { ssid = server.arg("ssid"); ssid.trim(); }
   if (server.hasArg("pass")) { pass = server.arg("pass"); }
-  if (server.hasArg("haUrl")) { haUrl = server.arg("haUrl"); haUrl.trim(); }
-  if (server.hasArg("haToken")) { String tok = server.arg("haToken"); if (tok.length()) haToken = tok; }
-  if (server.hasArg("haEntity")) { haEntity = server.arg("haEntity"); haEntity.trim(); }
+  if (server.hasArg("tzMode")) {
+    String m = server.arg("tzMode");
+    if (m == "sydney" || m == "utc" || m == "manual") tzMode = m;
+  }
+  if (server.hasArg("tzOffset")) {
+    int off = server.arg("tzOffset").toInt();
+    if (off >= -720 && off <= 840) tzOffset = off;
+  }
+  applyTimezone();
   saveState();
   render();
   sendJson(stateJson());
@@ -668,11 +689,9 @@ static void startWeb() {
   server.on("/api/health", HTTP_GET, handleHealth);
   server.on("/api/add", HTTP_POST, handleAdd);
   server.on("/api/done", HTTP_POST, handleDone);
-  server.on("/api/skip", HTTP_POST, handleSkip);
-  server.on("/api/snooze", HTTP_POST, handleSnooze);
+  server.on("/api/later", HTTP_POST, handleLater);
   server.on("/api/reset", HTTP_POST, handleReset);
   server.on("/api/settings", HTTP_POST, handleSettings);
-  server.on("/api/ha/sync", HTTP_POST, handleHaSync);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.onNotFound([]() {
     // captive portal: send people to the root page
@@ -705,7 +724,7 @@ static void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     apMode = false;
     MDNS.begin("yeller");
-    // NTP (best effort)
+    // NTP uses the TZ set by applyTimezone()
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   } else {
     startAp();
@@ -737,26 +756,22 @@ void setup() {
   tft.drawString("Yeller", 160, 100);
   tft.setFont(&fonts::Font2);
   tft.setTextColor(C_MUTED, C_BG);
-  tft.drawString("one thing at a time", 160, 130);
+  tft.drawString("where you'll see it", 160, 130);
 
   prefs.begin("yeller", false);
   loadState();
   if (tasks.empty()) {
-    // first boot: friendly demo list
-    const char* names[] = {"Take meds", "Reply to Sam's email", "10-minute walk outside"};
-    const uint16_t mins[] = {5, 15, 10};
-    for (int i = 0; i < 3; i++) { Task t; t.id = makeId(); t.title = names[i]; t.focus = mins[i]; t.done = false; tasks.push_back(t); }
-    currentId = tasks.front().id; total = tasks.front().focus * 60; remaining = total;
-    saveState();
+    seedDemo();
   }
+  applyTimezone();
   ensureCurrent();
 
   connectWifi();
   startWeb();
+  today = todayEpochDay();
+  ensureCurrent();
   updateLed();
   render();
-
-  if (haConfigured()) haSync();
 }
 
 void loop() {
@@ -784,34 +799,35 @@ void loop() {
   if (now - lastTick >= 1000) {
     lastTick += 1000;
     if ((int32_t)(now - lastTick) > 2000) lastTick = now; // catch up after stall
-    Task* c = currentTask();
-    if (c && remaining > 0) {
-      remaining--;
-      if (view == V_NOW) drawNowDynamic();
-    } else if (c && remaining <= 0) {
-      // overdue: keep drawing state/led (no beep in v1)
-      if (view == V_NOW) drawNowDynamic();
-    }
-    updateLed();
 
-    // refresh top bar clock once a minute
+    uint32_t d = todayEpochDay();
+    if (d != today) {
+      today = d;
+      if (today != 0) { deferredId = ""; deferredDay = 0; }
+      ensureCurrent();
+      updateLed();
+      render();
+    }
+
+    // once a minute: refresh clock, current pick and overdue colours
     static int lastMin = -1;
     struct tm t;
     if (getLocalTime(&t, 0)) {
-      if (t.tm_min != lastMin) { lastMin = t.tm_min; drawTopBar(); }
+      if (t.tm_min != lastMin) {
+        lastMin = t.tm_min;
+        ensureCurrent();
+        updateLed();
+        if (view == V_NOW || view == V_TODAY) render();
+        else drawTopBar();
+      }
+    } else {
+      updateLed();
     }
   }
 
   // periodic save (NVS wear friendly)
   if (now - lastSave > 600000) {
     saveState();
-  }
-
-  // periodic HA sync
-  if (mode == "ha" && haConfigured() && now - lastHaSync > 60000) {
-    haChanged = false;
-    haSync();
-    if (haChanged) render();
   }
 
   // toast expiry redraw

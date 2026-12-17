@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yeller — a cheap yellow screen that remembers for you</title>
-  <meta name="description" content="Yeller is a tiny ESP32 desk display for ADHD brains. It shows one thing at a time, makes time visible, and gives you a satisfying done. A concept you can build for about $15.">
+  <title>Yeller — a cheap yellow screen that remembers your routines</title>
+  <meta name="description" content="Yeller is a tiny ESP32 display that sits where you'll see it and reminds you of daily routines — meds in the morning, lunch before you leave, a walk at midday. Built on a Cheap Yellow Display for about $15.">
   <meta name="theme-color" content="#ffd23f">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect rx='8' width='32' height='32' fill='%23ffd23f'/%3E%3Ctext x='16' y='22' font-size='22' font-family='Georgia,serif' font-weight='700' text-anchor='middle' fill='%231a1815'%3EY%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,9 +36,9 @@
   <section class="hero">
     <div class="wrap hero__grid">
       <div class="hero__copy">
-        <p class="eyebrow">A $15 concept for ADHD brains</p>
-        <h1 class="hero__title">A cheap yellow screen that <span class="hero__highlight">remembers for you.</span></h1>
-        <p class="hero__lead">Yeller shows <strong>one thing at a time</strong>, makes time visible, and gives you a satisfying “done”. No app. No account. No cloud. Just a small screen on your desk that gently keeps you on track.</p>
+        <p class="eyebrow">A $15 ambient reminder for ADHD brains</p>
+        <h1 class="hero__title">A cheap yellow screen that <span class="hero__highlight">remembers your routines.</span></h1>
+        <p class="hero__lead">Put Yeller where you already look &mdash; inside the car-key box, by the front door, on the kitchen bench. It shows <strong>one daily reminder at a time</strong> at the time it matters: take meds, pack lunch, go for a walk. Tap Done and it quietly waits for tomorrow.</p>
         <div class="btn-row">
           <a class="btn btn--primary" href="#demo">Try the demo</a>
           <a class="btn btn--ghost" href="#build">Build one</a>
@@ -54,7 +54,7 @@
               <div class="screen-ui">
                 <div class="screen-ui__bar">
                   <span class="screen-ui__brand">YELLER</span>
-                  <span class="screen-ui__clock">09:41</span>
+                  <span class="screen-ui__right"><span class="screen-ui__clock">07:46</span><span class="screen-ui__setup">SETUP</span></span>
                 </div>
                 <div class="screen-ui__tabs">
                   <span class="screen-ui__tab is-active">Now</span>
@@ -62,14 +62,14 @@
                   <span class="screen-ui__tab">Done</span>
                 </div>
                 <div class="screen-ui__body">
-                  <p class="screen-ui__label">Right now</p>
+                  <p class="screen-ui__label">Next up</p>
                   <p class="screen-ui__task">Take meds</p>
-                  <p class="screen-ui__timer">04<span class="screen-ui__colon">:</span>59</p>
-                  <div class="screen-ui__track"><div class="screen-ui__fill" style="width:33%"></div></div>
+                  <p class="screen-ui__timer">08:00</p>
+                  <div class="screen-ui__track screen-ui__track--day"><div class="screen-ui__fill" style="width:32%"></div><span class="screen-ui__marker" style="left:33.3%"></span></div>
+                  <p class="screen-ui__meta"><span>Due in 14m</span><span class="screen-ui__dot" aria-hidden="true"></span><span>4 left today</span></p>
                   <div class="screen-ui__actions">
                     <span class="screen-ui__btn screen-ui__btn--done">Done</span>
-                    <span class="screen-ui__btn screen-ui__btn--snooze">+5 min</span>
-                    <span class="screen-ui__btn screen-ui__btn--skip">Skip</span>
+                    <span class="screen-ui__btn screen-ui__btn--skip">Later</span>
                   </div>
                 </div>
               </div>
@@ -77,7 +77,7 @@
           </div>
           <div class="device__foot"></div>
         </div>
-        <p class="device__caption">The real thing is a <a href="https://www.google.com/search?q=ESP32-2432S028R+cheap+yellow+display" target="_blank" rel="noopener">Cheap Yellow Display</a> &mdash; about the size of a business card.</p>
+        <p class="device__caption">The real thing is a <a href="https://www.google.com/search?q=ESP32-2432S028R+cheap+yellow+display" target="_blank" rel="noopener">Cheap Yellow Display</a> &mdash; about the size of a business card. It fits in a car-key box lid.</p>
       </div>
     </div>
   </section>
@@ -87,10 +87,10 @@
     <div class="wrap split">
       <div class="split__main">
         <p class="kicker">Why it exists</p>
-        <h2>The problem isn’t knowing what to do. It’s <em>holding</em> it.</h2>
+        <h2>The problem isn’t knowing what to do. It’s <em>remembering</em> at the right moment.</h2>
         <div class="prose">
-          <p>Most productivity tools assume you’ll open them, read them, and remember to come back. For an ADHD brain, that’s the hard part. The phone is also where the distractions live. A list you can’t see is a list that doesn’t exist.</p>
-          <p>Yeller is the opposite. It sits in your space and shows the one next thing. A glance is enough. When the time runs down the screen — and a soft glow behind it — change colour, so time feels real instead of slippery. When you’re done, you tap <strong>Done</strong> and get a small, honest reward.</p>
+          <p>Most routine apps assume you’ll open them, read them, and remember to come back. For an ADHD brain, that’s the hard part. The phone is also where the distractions live. A reminder you can’t see is a reminder that doesn’t exist.</p>
+          <p>Yeller sits in your space and shows the one routine coming up. When its time arrives, the screen and a soft glow behind it shift colour &mdash; green while there’s time, amber when it’s close, red once it’s due. Grab your keys, see “Take meds,” tap <strong>Done</strong>, and get on with your morning.</p>
         </div>
         <blockquote class="pull">
           <p>“Not another app to remember to check. A thing in the room that remembers with you.”</p>
@@ -102,44 +102,39 @@
             <span class="principle__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
             </span>
-            <div><strong>One thing at a time</strong><span>No wall of tasks. Just the next one.</span></div>
+            <div><strong>One thing at a time</strong><span>No wall of tasks. Just the next routine of the day.</span></div>
           </li>
           <li class="principle">
             <span class="principle__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>
             </span>
-            <div><strong>Time you can see</strong><span>A countdown and a colour shift, not a hidden clock.</span></div>
+            <div><strong>Timed to your day</strong><span>Morning meds, midday walk, evening journal &mdash; repeating daily.</span></div>
           </li>
           <li class="principle">
             <span class="principle__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M7 8c0-3 10-3 10 0s-10 2-10 5 10 3 10 0"/></svg>
             </span>
-            <div><strong>Cheap on purpose</strong><span>One board, about $15. No subscription, ever.</span></div>
+            <div><strong>Cheap on purpose</strong><span>One board, about $15. No subscription, no cloud, ever.</span></div>
           </li>
           <li class="principle">
             <span class="principle__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12l5 5 11-11"/></svg>
             </span>
-            <div><strong>A real “done”</strong><span>A tap, a tick, a little celebration. Then the next thing.</span></div>
+            <div><strong>A real “done”</strong><span>Tap it once and the routine clears until tomorrow.</span></div>
           </li>
         </ul>
       </div>
     </div>
-  </section>  <!-- ==================== DEMO ==================== -->
+  </section>
+
+  <!-- ==================== DEMO ==================== -->
   <section class="section section--demo" id="demo">
     <div class="wrap">
       <div class="section-head section-head--row">
         <div>
           <p class="kicker">Try it</p>
           <h2>See how it feels.</h2>
-          <p class="section-head__sub">This is the real interface, running in your browser. Tap around &mdash; add your own task, mark one done, watch the timer.</p>
-        </div>
-        <div class="demo-mode">
-          <span class="demo-mode__label">Tasks come from</span>
-          <div class="segmented" role="radiogroup" aria-label="Task source">
-            <button class="segmented__btn is-active" role="radio" aria-checked="true" data-mode="local">On the device</button>
-            <button class="segmented__btn" role="radio" aria-checked="false" data-mode="ha">Home Assistant</button>
-          </div>
+          <p class="section-head__sub">This mirrors the real interface, running in your browser. Add a reminder with a time, tap <b>Done</b>, or tap <b>SETUP</b> to see the QR screen.</p>
         </div>
       </div>
 
@@ -151,7 +146,10 @@
                 <div class="screen-ui screen-ui--live" id="liveScreen">
                   <div class="screen-ui__bar">
                     <span class="screen-ui__brand">YELLER</span>
-                    <span class="screen-ui__clock" id="screenClock">09:41</span>
+                    <span class="screen-ui__right">
+                      <span class="screen-ui__clock" id="screenClock">07:46</span>
+                      <button class="screen-ui__setup" id="btnSetup" type="button">SETUP</button>
+                    </span>
                   </div>
                   <div class="screen-ui__tabs" role="tablist" aria-label="View">
                     <button class="screen-ui__tab is-active" role="tab" aria-selected="true" data-view="now">Now</button>
@@ -160,29 +158,42 @@
                   </div>
 
                   <div class="screen-ui__body" id="viewNow">
-                    <p class="screen-ui__label" id="nowLabel">Right now</p>
+                    <p class="screen-ui__label" id="nowLabel">Next up</p>
                     <p class="screen-ui__task" id="nowTask">Take meds</p>
-                    <p class="screen-ui__timer" id="nowTimer">05:00</p>
-                    <div class="screen-ui__track" aria-label="Time remaining">
-                      <div class="screen-ui__fill" id="nowFill" style="width:100%"></div>
+                    <p class="screen-ui__timer" id="nowTimer">08:00</p>
+                    <div class="screen-ui__track screen-ui__track--day" aria-label="Position in the day">
+                      <div class="screen-ui__fill" id="nowFill" style="width:32%"></div>
+                      <span class="screen-ui__marker" id="nowMarker" style="left:33.3%"></span>
                     </div>
-                    <p class="screen-ui__meta" id="nowMeta"><span id="nowStep">1 of 4</span><span class="screen-ui__dot" aria-hidden="true"></span><span id="nowStreak">0 done today</span></p>
+                    <p class="screen-ui__meta" id="nowMeta"><span id="nowStatus">Due in 14m</span><span class="screen-ui__dot" aria-hidden="true"></span><span id="nowLeft">4 left today</span></p>
                     <div class="screen-ui__actions">
                       <button class="screen-ui__btn screen-ui__btn--done" id="btnDone">Done</button>
-                      <button class="screen-ui__btn screen-ui__btn--snooze" id="btnSnooze">+5 min</button>
-                      <button class="screen-ui__btn screen-ui__btn--skip" id="btnSkip">Skip</button>
+                      <button class="screen-ui__btn screen-ui__btn--skip" id="btnLater">Later</button>
                     </div>
                   </div>
 
                   <div class="screen-ui__body screen-ui__body--list" id="viewToday" hidden>
-                    <p class="screen-ui__label">Up next</p>
-                    <ul class="screen-list" id="todayList" aria-label="Today's tasks"></ul>
+                    <p class="screen-ui__label">Today’s routines</p>
+                    <ul class="screen-list" id="todayList" aria-label="Today's reminders"></ul>
                   </div>
 
                   <div class="screen-ui__body screen-ui__body--list" id="viewDone" hidden>
-                    <p class="screen-ui__label">Finished</p>
-                    <ul class="screen-list screen-list--done" id="doneList" aria-label="Done tasks"></ul>
+                    <p class="screen-ui__label">Finished today</p>
+                    <ul class="screen-list screen-list--done" id="doneList" aria-label="Done reminders"></ul>
                     <p class="screen-empty" id="doneEmpty">Nothing done yet. The first one feels good.</p>
+                  </div>
+
+                  <div class="screen-ui__body screen-ui__body--connect" id="viewConnect" hidden>
+                    <p class="screen-ui__label screen-ui__connect-label">Scan to add reminders</p>
+                    <div class="screen-qr" aria-label="QR code appears here on the device">
+                      <span class="screen-qr__find screen-qr__find--tl"></span>
+                      <span class="screen-qr__find screen-qr__find--tr"></span>
+                      <span class="screen-qr__find screen-qr__find--bl"></span>
+                      <span class="screen-qr__label">QR</span>
+                    </div>
+                    <p class="screen-qr__url" id="demoUrl">http://yeller.local</p>
+                    <p class="screen-qr__note">On the real screen this is a scannable QR code for the phone page.</p>
+                    <button class="screen-ui__btn screen-ui__btn--snooze screen-qr__back" id="btnConnectBack" type="button">Back</button>
                   </div>
 
                   <div class="screen-toast" id="screenToast" role="status" aria-live="polite"></div>
@@ -191,90 +202,84 @@
             </div>
             <div class="device__foot"></div>
           </div>
-          <p class="device__caption">The amber glow is the onboard LED doing its job. <span class="device__caption-dim">On the real device you tap the screen. In this demo, tap <b>Done</b> to finish the current task.</span></p>
+          <p class="device__caption">The glow behind the screen is the onboard LED. <span class="device__caption-dim">On the real device you tap the glass. Here, click the buttons.</span></p>
         </div>
 
         <div class="demo-side">
           <div class="panel">
             <div class="panel__head">
-              <h3 class="panel__title">Your list</h3>
+              <h3 class="panel__title">Your daily routines</h3>
               <button class="btn btn--sm btn--ghost" id="btnReset" type="button">Reset demo</button>
             </div>
-            <p class="panel__note" id="modeNote">Tasks live on the device. No account, no cloud &mdash; it works out of the box.</p>
+            <p class="panel__note">These live on the device and repeat every day. Add one from your phone through the setup page &mdash; no account, no cloud.</p>
 
             <form class="add-form" id="addForm">
-              <label class="add-form__label" for="taskInput">Add a task</label>
+              <label class="add-form__label" for="taskInput">Add a reminder</label>
               <div class="add-form__row">
-                <input class="add-form__input" id="taskInput" type="text" maxlength="60" placeholder="e.g. Put the washing on" autocomplete="off">
+                <input class="add-form__input" id="taskInput" type="text" maxlength="80" placeholder="e.g. Pack lunch" autocomplete="off">
+                <input class="add-form__input add-form__time" id="taskTime" type="time" aria-label="Reminder time (optional)">
                 <button class="btn btn--primary btn--sm" type="submit">Add</button>
               </div>
             </form>
 
-            <ul class="task-list" id="taskList" aria-label="Task list"></ul>
+            <ul class="task-list" id="taskList" aria-label="Reminder list"></ul>
           </div>
 
-          <div class="panel panel--soft" id="haPanel">
+          <div class="panel panel--soft">
             <div class="panel__head">
-              <h3 class="panel__title">
-                <svg class="panel__title-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3l9-8z"/></svg>
-                Works with Home Assistant
-              </h3>
-              <span class="tag">optional</span>
+              <h3 class="panel__title">Reach it from your phone</h3>
+              <span class="tag">QR on screen</span>
             </div>
-            <p class="panel__note">Already run Home Assistant? Yeller can read a to-do list and tick things off there. Not using HA? The device keeps its own list &mdash; you don’t need anything else.</p>
-            <div class="ha-mock" aria-label="Example Home Assistant setup">
-              <div class="ha-mock__row"><span class="ha-mock__k">todo list</span><span class="ha-mock__v">todo.yeller</span></div>
-              <div class="ha-mock__row"><span class="ha-mock__k">reads</span><span class="ha-mock__v">todo.get_items</span></div>
-              <div class="ha-mock__row"><span class="ha-mock__k">completes</span><span class="ha-mock__v">todo.update_item</span></div>
-            </div>
-            <p class="panel__note panel__note--dim">Flip the toggle above to see the Home Assistant view. The real device uses a long-lived access token you keep on the device.</p>
+            <p class="panel__note">Tap the <strong>SETUP</strong> chip in the top bar of the screen (or the button here) to show a QR code and the device address. Scan it to open the phone page where you add routines, set the time zone and connect Wi-Fi.</p>
+            <button class="btn btn--sm btn--ghost" id="btnShowSetup" type="button">Show SETUP screen</button>
           </div>
         </div>
       </div>
     </div>
   </section>
+
   <!-- ==================== HOW IT WORKS ==================== -->
   <section class="section section--paper" id="how">
     <div class="wrap">
       <div class="section-head">
         <p class="kicker">How it works</p>
         <h2>Small on purpose.</h2>
-        <p class="section-head__sub">The whole point is that it does less. One job, done kindly.</p>
+        <p class="section-head__sub">The whole point is that it does less. One daily routine at a time, in the place you already pass.</p>
       </div>
       <div class="how-grid">
         <div class="how-card">
           <div class="how-card__num">1</div>
-          <h3>It shows one thing</h3>
-          <p>Not your whole life. The next thing. When that’s done, the next one appears.</p>
+          <h3>It shows the next routine</h3>
+          <p>Morning meds at 8:00, pack lunch at 8:30, a walk at 12:30, journal at 21:00. Overdue items stay on screen until you deal with them.</p>
         </div>
         <div class="how-card">
           <div class="how-card__num">2</div>
           <h3>It makes time visible</h3>
-          <p>A countdown and a colour shift — green, amber, red — so “a few minutes” stops being imaginary.</p>
+          <p>A due time, a day bar and a colour shift &mdash; green, amber, red &mdash; so “a bit later” stops being imaginary.</p>
         </div>
         <div class="how-card">
           <div class="how-card__num">3</div>
           <h3>You tap Done</h3>
-          <p>A small, real moment of completion. Then it moves on. No guilt, no streak pressure.</p>
+          <p>A small, real moment of completion. The routine disappears for the rest of the day and returns tomorrow morning.</p>
         </div>
         <div class="how-card">
           <div class="how-card__num">4</div>
           <h3>It works on its own</h3>
-          <p>It keeps its own list on the device. If you use Home Assistant, it can sync with that too.</p>
+          <p>No hub, no account, no cloud. The device keeps its own list and serves its own setup page.</p>
         </div>
       </div>
 
       <div class="glow-card">
         <div class="glow-card__visual" aria-hidden="true">
           <div class="glow-card__device">
-            <div class="glow-card__screen">04:59</div>
+            <div class="glow-card__screen">08:00</div>
             <div class="glow-card__halo"></div>
           </div>
         </div>
         <div class="glow-card__copy">
           <p class="kicker">The gentle nudge</p>
           <h3>A soft glow, not a shout.</h3>
-          <p>The board has a tiny RGB LED on the back. Fold a small white card behind it and the light bounces forward as a calm halo — green while you’re fine, amber when time’s nearly up, red when it’s over. No sound. No phone buzz. Just a change in the room.</p>
+          <p>The board has a tiny RGB LED on the back. Fold a small white card behind it and the light bounces forward as a calm halo &mdash; green while waiting, amber when a routine is due within the hour, red once it’s overdue, and quiet white when everything’s done. No sound. No phone buzz. Just a change in the room.</p>
           <p class="glow-card__note">This uses the LED already on the board. No extra parts. <a href="reflector.html">Print the paper reflector</a>.</p>
         </div>
       </div>
@@ -300,19 +305,19 @@
             <div class="flash__variants">
               <div class="flash__variant">
                 <div class="flash__variant-head"><span class="flash__variant-name">Single Micro-USB</span><span class="flash__variant-chip">ILI9341</span></div>
-                <p>One Micro-USB port. Use this build — the older one gives a white screen on this board.</p>
+                <p>One Micro-USB port. Use this build — the other one gives a white screen on this board.</p>
                 <esp-web-install-button manifest="firmware/manifest-ili9341.json">
                   <button slot="activate" class="btn btn--primary btn--sm">Install Micro-USB</button>
                 </esp-web-install-button>
-                <p class="flash__note"><a href="firmware/yeller-0.1.1-ili9341.bin" download>Download the .bin</a> to flash manually.</p>
+                <p class="flash__note"><a href="firmware/yeller-0.2.0-ili9341.bin" download>Download the .bin</a> to flash manually.</p>
               </div>
               <div class="flash__variant">
                 <div class="flash__variant-head"><span class="flash__variant-name">Dual USB (USB-C)</span><span class="flash__variant-chip">ST7789</span></div>
-                <p>Both a USB-C and a Micro-USB port. This is the original build.</p>
+                <p>Both a USB-C and a Micro-USB port. Use this build for the dual-USB board.</p>
                 <esp-web-install-button manifest="firmware/manifest.json">
                   <button slot="activate" class="btn btn--primary btn--sm">Install USB-C</button>
                 </esp-web-install-button>
-                <p class="flash__note"><a href="firmware/yeller-0.1.0.bin" download>Download the .bin</a> to flash manually.</p>
+                <p class="flash__note"><a href="firmware/yeller-0.2.0.bin" download>Download the .bin</a> to flash manually.</p>
               </div>
             </div>
             <p class="flash__note">If no port appears, hold <kbd>BOOT</kbd> while plugging the cable in. Choose “erase” for a clean start.</p>
@@ -322,7 +327,7 @@
           <div class="flash__card">
             <span class="flash__tag">Change the code later</span>
             <h3>Arduino IDE</h3>
-            <p>One sketch, two libraries from the Library Manager, then Upload. No PlatformIO, no project files, no configuration.</p>
+            <p>One sketch folder, two libraries from the Library Manager, then Upload. No PlatformIO, no project files, no configuration.</p>
             <div class="flash__links">
               <a class="btn btn--ghost" href="#arduino">Step-by-step</a>
               <a class="btn btn--ghost" href="https://github.com/ndmovementcoach/yeller/tree/main/firmware/arduino/yeller">Sketch on GitHub</a>
@@ -356,14 +361,14 @@
             <div class="steps__num">2</div>
             <div>
               <h3>Give it your Wi-Fi</h3>
-              <p>The screen makes its own Wi-Fi called <strong>Yeller</strong>. Join it, open <code>http://192.168.4.1</code>, and enter your 2.4&nbsp;GHz network name and password.</p>
+              <p>The screen makes its own Wi-Fi called <strong>Yeller</strong>. Join it from your phone, open <code>http://192.168.4.1</code>, and enter your 2.4&nbsp;GHz network name and password.</p>
             </div>
           </li>
           <li>
             <div class="steps__num">3</div>
             <div>
-              <h3>Add your tasks</h3>
-              <p>Open <code>http://yeller.local</code> and type a few things in. They appear on the screen straight away. No account, no app store.</p>
+              <h3>Add your routines</h3>
+              <p>Tap <strong>SETUP</strong> on the device to show a QR code, scan it with your phone, and open the phone page. Add “Take meds” at 08:00, “Pack lunch” at 08:30 &mdash; set your time zone there too.</p>
             </div>
           </li>
           <li>
@@ -384,7 +389,7 @@
             <li><strong>Add the ESP32 boards.</strong> File → Preferences → “Additional boards manager URLs”, then paste <code>https://espressif.github.io/arduino-esp32/package_esp32_index.json</code>.</li>
             <li><strong>Install the board package.</strong> Tools → Board → Boards Manager, search <em>esp32</em>, install “esp32 by Espressif Systems” (3.x).</li>
             <li><strong>Install two libraries.</strong> Sketch → Include Library → Manage Libraries: <em>LovyanGFX</em> and <em>ArduinoJson</em> (7.x).</li>
-            <li><strong>Open the sketch.</strong> <code>firmware/arduino/yeller/yeller.ino</code>. Keep <code>yeller.h</code> in the same folder — the IDE opens the pair as one sketch.</li>
+            <li><strong>Open the sketch.</strong> <code>firmware/arduino/yeller/yeller.ino</code>. Keep <code>yeller.h</code>, <code>qrcodegen.h</code> and <code>qrcodegen.c</code> in the same folder — the IDE opens them as one sketch.</li>
             <li><strong>Pick the board.</strong> Tools → Board → ESP32 Arduino → “ESP32 Dev Module”. Tools → Partition Scheme → “Huge APP (3MB No OTA/1MB SPIFFS)”. Then select the USB port.</li>
             <li><strong>Upload.</strong> If it hangs on “Connecting…”, hold <kbd>BOOT</kbd>, tap <kbd>EN</kbd>, release both, and upload again.</li>
             <li><strong>First boot.</strong> Join the Wi-Fi network called <em>Yeller</em> and open <code>http://192.168.4.1</code>. Enter your own network on that page and it will restart onto it.</li>
@@ -398,11 +403,13 @@
         <div class="trouble__body">
           <p><strong>No port shows up?</strong> Try a different USB cable — many are charge-only. Install the CH340 or CP210x USB driver if needed.</p>
           <p><strong>Upload fails?</strong> Hold <kbd>BOOT</kbd> while plugging the board in, then try again. Make sure the board is “ESP32 Dev Module”.</p>
-          <p><strong>Can’t open yeller.local?</strong> Use the IP shown on the screen, or join the <em>Yeller</em> Wi-Fi and use <code>192.168.4.1</code>.</p>
+          <p><strong>Clock is wrong?</strong> Open the phone page, choose your time zone under <em>Time</em>, and save. The device restarts and syncs the clock over Wi-Fi.</p>
+          <p><strong>Can’t open yeller.local?</strong> Tap <strong>SETUP</strong> on the screen to see the exact address and QR code, or join the <em>Yeller</em> Wi-Fi and use <code>192.168.4.1</code>.</p>
         </div>
       </details>
     </div>
   </section>
+
   <!-- ==================== FEEDBACK ==================== -->
   <section class="section section--feedback" id="feedback">
     <div class="wrap feedback">
@@ -411,10 +418,10 @@
         <h2>Would this actually help you?</h2>
         <p class="section-head__sub">This is a concept, not a product. I’m looking for honest reactions — especially from people with ADHD, and the people who coach or live with them.</p>
         <ul class="feedback__prompts">
-          <li>Would you want this on your desk? Where would it live?</li>
-          <li>Is “one thing at a time” right, or would you want to see more?</li>
+          <li>Where would it live in your home — key box, door, kitchen?</li>
+          <li>Which routines would you give it? Meds, lunch, school run, journal?</li>
           <li>Would the gentle glow help, or annoy you?</li>
-          <li>Does the Home Assistant option matter to you, or is standalone enough?</li>
+          <li>Is a daily routine list the right scope, or would you want weekdays only?</li>
           <li>What’s missing that would make you actually use it?</li>
         </ul>
       </div>
@@ -445,7 +452,7 @@
         <p class="section-head__sub">v1 is just the screen, the touch, and the glow. These are ideas parked for later — only if they earn their place.</p>
       </div>
       <div class="roadmap">
-        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Motion wake</strong><span>A PIR sensor so it lights up when you sit down.</span></div></div>
+        <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Motion wake</strong><span>A PIR sensor so it lights up when you reach for your keys.</span></div></div>
         <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Optional nudge sound</strong><span>A soft buzzer, with a mute. Off by default.</span></div></div>
         <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>A proper stand</strong><span>A small 3D-printed case or wall mount.</span></div></div>
         <div class="roadmap__item"><span class="roadmap__icon" aria-hidden="true">◎</span><div><strong>Battery + sleep</strong><span>Untethered, waking when you need it.</span></div></div>

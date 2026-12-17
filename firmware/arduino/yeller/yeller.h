@@ -2,7 +2,7 @@
 
 /*
  * yeller.h — scaffolding for the Yeller sketch: includes, board config,
- * shared types, globals and the small web portal page.
+ * shared types, globals and the small phone setup page.
  *
  * Keep this file next to yeller.ino. You do not need to edit it.
  */
@@ -12,19 +12,18 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <vector>
 #include <algorithm>
+#include "qrcodegen.h"
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.1.0"
+#define YELLER_VERSION "0.2.0"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -42,10 +41,10 @@
 /*   - single Micro-USB port   -> ILI9341 panel                        */
 /*   - dual USB-C + Micro-USB  -> ST7789 panel                         */
 /*                                                                     */
-/*  The original prebuilt image is the ST7789 (dual-USB) build and is  */
-/*  the default here. For a single Micro-USB board, add                */
-/*  #define YELLER_PANEL_ILI9341 above this block (Arduino IDE), or    */
-/*  set it as a build flag (PlatformIO's cyd_micro_usb environment).   */
+/*  The default build is the ST7789 (dual-USB) board. For a single     */
+/*  Micro-USB board, add #define YELLER_PANEL_ILI9341 above this       */
+/*  block (Arduino IDE), or set it as a build flag (PlatformIO's       */
+/*  cyd_micro_usb environment).                                        */
 /* ------------------------------------------------------------------ */
 
 #if defined(YELLER_PANEL_ILI9341) && defined(YELLER_PANEL_ST7789)
@@ -162,11 +161,11 @@ public:
 struct Task {
   String id;
   String title;
-  uint16_t focus = 15;  // minutes
-  bool done = false;
+  uint16_t due = 0;     // minutes past local midnight; 0 = any time
+  uint32_t doneDay = 0; // epoch day this task was last completed
 };
 
-enum View { V_NOW, V_TODAY, V_DONE };
+enum View { V_NOW, V_TODAY, V_DONE, V_CONNECT };
 enum LedState { LED_IDLE, LED_OK, LED_SOON, LED_OVER };
 
 /* ------------------------------------------------------------------ */
@@ -179,28 +178,22 @@ static DNSServer dns;
 static Preferences prefs;
 
 static std::vector<Task> tasks;
+static View    view = V_NOW;
 static String  currentId;
-static int     remaining = 0;  // seconds left for current task
-static int     total     = 0;  // total seconds for current task
-static uint8_t streak    = 0;
-static View    view      = V_NOW;
+static String  deferredId;
+static uint32_t deferredDay = 0;
+static uint32_t today       = 0;
 
 static String  ssid;
 static String  pass;
-static String  mode = "local";     // "local" or "ha"
-static String  haUrl;
-static String  haToken;
-static String  haEntity = "todo.yeller";
+static String  tzMode     = "sydney"; // sydney | utc | manual
+static int     tzOffset   = 600;      // minutes east of UTC, for manual mode
 
 static bool     apMode      = false;
 static bool     webStarted  = false;
 static uint32_t lastSave    = 0;
 static uint32_t lastTick    = 0;
-static uint32_t lastHaSync  = 0;
 static uint32_t rebootAt    = 0;
-static bool     haOk        = false;
-static bool     haChanged   = false;
-static String   haError;
 static LedState ledDrawn    = (LedState)-1;
 static String   toastMsg;
 static uint32_t toastUntil  = 0;
@@ -222,7 +215,7 @@ static const uint16_t C_WHITE   = 0xFFFF;
 static const uint16_t C_LINE    = 0xDEDB;
 
 /* ------------------------------------------------------------------ */
-/*  The page served by the device. Kept here so the sketch stays small. */
+/*  The phone page served by the device.                              */
 /* ------------------------------------------------------------------ */
 
 static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
@@ -232,7 +225,7 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffd23f">
 <link rel="icon" href="data:,">
-<title>Yeller</title>
+<title>Yeller — setup</title>
 <style>
   :root{--sun:#ffd23f;--paper:#fff8e8;--ink:#1a1815;--muted:#6a655c;--line:#e7dcc2;--ok:#4aa06a;--bad:#d0614a;}
   *{box-sizing:border-box} body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink);}
@@ -248,7 +241,9 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
   li:first-child{border-top:0}
   .title{flex:1;min-width:0;word-break:break-word}
   .title.done{text-decoration:line-through;color:var(--muted)}
-  .pill{font-size:.72rem;font-weight:700;background:var(--sun);padding:3px 8px;border-radius:999px;white-space:nowrap}
+  .time{font-size:.78rem;font-weight:800;background:var(--sun);padding:3px 7px;border-radius:8px;white-space:nowrap}
+  .time.late{background:#f8d9d2;color:#9b3a25}
+  .pill{font-size:.72rem;font-weight:700;background:#eef3e9;padding:3px 8px;border-radius:999px;white-space:nowrap}
   button{font:inherit;font-weight:700;border:1px solid #d8cfae;background:#fff7d6;color:var(--ink);padding:8px 12px;border-radius:10px;cursor:pointer}
   button:hover{filter:brightness(.98)}
   button.green{background:#eaf6ee;border-color:#b9dcc6}
@@ -259,7 +254,7 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
   .field{margin:8px 0}
   .hint{font-size:.82rem;color:var(--muted);margin:6px 0 0}
   .split{display:flex;gap:8px;flex-wrap:wrap}
-  .split>*{flex:1}
+  .split>*{flex:1;min-width:120px}
   .tiny{font-size:.78rem;color:var(--muted);margin-top:10px}
   .danger{color:var(--bad)}
   .ok{color:var(--ok)}
@@ -271,48 +266,56 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
   <div class="top">
     <div>
       <h1><span>Yeller</span></h1>
-      <p class="sub">One thing at a time. Edit the list right here.</p>
+      <p class="sub">Tiny reminders where you'll see them. Edit the list here.</p>
     </div>
     <div class="status" id="status">Loading…</div>
   </div>
 
   <div class="card">
-    <h2>Add a task</h2>
+    <h2>Add a reminder</h2>
     <form id="addForm" class="row" style="align-items:flex-end">
       <div style="flex:3;min-width:180px">
-        <label for="title">Task</label>
-        <input id="title" maxlength="80" placeholder="e.g. Reply to Sam" required>
+        <label for="title">What to do</label>
+        <input id="title" maxlength="80" placeholder="e.g. Take meds" required>
       </div>
       <div style="flex:1;min-width:110px">
-        <label for="focus">Minutes</label>
-        <input id="focus" type="number" min="1" max="180" value="15">
+        <label for="due">When (optional)</label>
+        <input id="due" type="time">
       </div>
       <div><button type="submit">Add</button></div>
     </form>
+    <p class="hint">Leave the time blank for an “any time” reminder. Timed ones turn amber near the time and red when late.</p>
   </div>
 
   <div class="card">
-    <h2>Today's list</h2>
+    <h2>Today</h2>
     <ul id="list"></ul>
-    <p class="tiny" id="empty" style="display:none">Nothing here yet. Add one thing you want to get done.</p>
+    <p class="tiny" id="empty" style="display:none">Nothing left today. Add a reminder above, or enjoy the quiet.</p>
+    <p class="tiny" id="nowNote"></p>
+  </div>
+
+  <div class="card" id="doneCard" style="display:none">
+    <h2>Done today</h2>
+    <ul id="doneList"></ul>
+    <p class="tiny">This list clears itself at midnight.</p>
   </div>
 
   <div class="card">
-    <h2>Where tasks live</h2>
-    <div class="split">
-      <button type="button" class="ghost" data-mode="local">On this device</button>
-      <button type="button" class="ghost" data-mode="ha">Home Assistant</button>
+    <h2>Time</h2>
+    <div class="field">
+      <label for="tzMode">Time zone</label>
+      <select id="tzMode">
+        <option value="sydney">Australia/Sydney (automatic daylight saving)</option>
+        <option value="utc">UTC</option>
+        <option value="manual">Manual UTC offset</option>
+      </select>
     </div>
-    <div id="haFields" style="margin-top:12px">
-      <div class="field"><label for="haUrl">Home Assistant URL</label><input type="text" id="haUrl" placeholder="http://homeassistant.local:8123"></div>
-      <div class="field"><label for="haToken">Long-lived access token</label><input type="password" id="haToken" placeholder="leave blank to keep current"></div>
-      <div class="field"><label for="haEntity">Todo entity</label><input type="text" id="haEntity" placeholder="todo.yeller"></div>
-      <div class="row">
-        <button type="button" id="saveHa" class="green">Save</button>
-        <button type="button" id="syncHa" class="ghost">Sync now</button>
-      </div>
+    <div class="field" id="manualTz" style="display:none">
+      <label for="tzOffset">Hours east of UTC (e.g. 10, or 9.5)</label>
+      <input id="tzOffset" type="number" min="-12" max="14" step="0.5" value="10">
     </div>
-    <p class="tiny" id="modeNote"></p>
+    <button type="button" id="saveTz" class="green">Save time zone</button>
+    <p class="tiny">The screen clock and reminder times use this. Changing it restarts the device.</p>
   </div>
 
   <div class="card">
@@ -321,13 +324,13 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
     <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
     <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
     <button type="button" id="saveWifi" class="green">Save and restart</button>
-    <p class="tiny">Yeller only understands 2.4&nbsp;GHz networks. After it restarts, reconnect to the same network and open <b>yeller.local</b>.</p>
+    <p class="tiny">2.4&nbsp;GHz only. After it restarts, open <b>yeller.local</b> or scan the QR on the screen.</p>
   </div>
 
   <div class="card">
     <h2>Device</h2>
     <div class="row">
-      <button type="button" id="reset" class="ghost">Reset demo tasks</button>
+      <button type="button" id="reset" class="ghost">Reset demo reminders</button>
       <span class="tiny">Version <span id="version"></span></span>
     </div>
   </div>
@@ -343,107 +346,82 @@ async function api(path, body) {
   return r.json();
 }
 
-function fmtClock(sec){
-  sec = Math.max(0, sec|0);
-  const m = String(Math.floor(sec/60)).padStart(2,'0');
-  const s = String(sec%60).padStart(2,'0');
-  return m + ':' + s;
-}
-
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function hhmm(m){ m=Math.max(0,m|0); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function minutes(v){ const p=v.split(':'); return p.length===2 ? ((parseInt(p[0],10)||0)*60 + (parseInt(p[1],10)||0)) : 0; }
+
+function row(t, nowId){
+  const late = t.due && t.due <= state.now;
+  const cls = late ? 'time late' : 'time';
+  return '<li><span class="'+cls+'">'+(t.due?hhmm(t.due):'any')+'</span>'
+    + '<span class="title'+((t.due&&late)?'':'')+'">'+esc(t.title)+(t.id===nowId?' <span class="pill">now</span>':'')+'</span>'
+    + '<button class="green" data-done="'+esc(t.id)+'">Done</button>'
+    + '<button class="ghost" data-later="'+esc(t.id)+'">Later</button></li>';
+}
 
 function render(){
   if(!state) return;
-  const modeLabel = state.mode === 'ha' ? 'Home Assistant' : 'on-device tasks';
-  const net = state.apMode ? ('own Wi-Fi ' + state.ip) : (state.ssid ? ('Wi-Fi ' + state.ssid) : 'Wi-Fi');
-  $("#status").innerHTML = 'Clock <b>' + esc(state.clock) + '</b> · ' + net + ' · ' + modeLabel;
+  const net = state.apMode ? ('own network · '+state.ip) : ('Wi-Fi · '+(state.ssid||'')+' · '+state.ip);
+  $('#status').innerHTML = 'Clock <b>'+esc(state.clock)+'</b> · '+net+'<br>'+esc(state.tzLabel);
 
-  const list = $("#list");
-  list.innerHTML = '';
-  const open = state.tasks.filter(t => !t.done);
-  $("#empty").style.display = open.length ? 'none' : 'block';
-  for(const t of open){
-    const li = document.createElement('li');
-    const now = t.id === state.currentId;
-    li.innerHTML = '<div class="title">'+esc(t.title)+(now?' <span class="pill">now</span>':'')+'</div>'
-      + '<button class="green" data-done="'+esc(t.id)+'">Done</button>'
-      + '<button class="ghost" data-skip="'+esc(t.id)+'">Skip</button>';
-    list.appendChild(li);
-  }
+  const open = state.tasks.filter(t => !t.doneToday).sort((a,b)=>(a.due||1440)-(b.due||1440));
+  const done = state.tasks.filter(t => t.doneToday);
+  $('#list').innerHTML = open.map(t=>row(t,state.currentId)).join('');
+  $('#empty').style.display = open.length ? 'none' : 'block';
+  $('#doneList').innerHTML = done.map(t=>'<li><span class="time">'+ (t.due?hhmm(t.due):'any') +'</span><span class="title done">'+esc(t.title)+'</span></li>').join('');
+  $('#doneCard').style.display = done.length ? 'block' : 'none';
 
-  $("#haUrl").value = state.haUrl || '';
-  $("#haEntity").value = state.haEntity || '';
-  $("#version").textContent = state.version || '';
+  const cur = state.tasks.find(t=>t.id===state.currentId);
+  $('#nowNote').textContent = cur
+    ? 'On screen: '+cur.title+' · '+(cur.due?('due '+hhmm(cur.due)):'any time')+' · '+state.doneCount+' done today.'
+    : 'All done for today.';
 
-  document.querySelectorAll('[data-mode]').forEach(b => {
-    b.style.outline = (b.dataset.mode === state.mode) ? '2px solid #d8a900' : 'none';
-  });
-  $("#haFields").style.display = state.mode === 'ha' ? 'block' : 'none';
-
-  const cur = state.tasks.find(t => t.id === state.currentId);
-  $("#modeNote").textContent = state.mode === 'ha'
-    ? 'Yeller mirrors a Home Assistant todo list and marks items complete there.'
-    : (cur ? 'Now: ' + cur.title + ' - ' + fmtClock(state.remaining) + ' left' : 'No task on the screen.');
-
-  $("#wifiNow").textContent = state.apMode
-    ? 'Yeller is making its own network. Give it yours and it will use that instead.'
-    : 'Connected to ' + (state.ssid || 'Wi-Fi') + '.';
+  $('#tzMode').value = state.tzMode;
+  $('#tzOffset').value = String(state.tzOffset/60);
+  $('#manualTz').style.display = state.tzMode==='manual' ? 'block' : 'none';
+  $('#version').textContent = state.version || '';
 }
 
 async function refresh(){
   try { state = await api('/api/state'); render(); }
-  catch(e){ $("#status").innerHTML = '<span class="danger">Can\'t reach the device.</span>'; }
+  catch(e){ $('#status').innerHTML = '<span class="danger">Can\'t reach the device.</span>'; }
 }
 
-$("#addForm").addEventListener('submit', async (e) => {
+$('#addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const title = $("#title").value.trim();
-  const focus = parseInt($("#focus").value || '15', 10);
+  const title = $('#title').value.trim();
   if(!title) return;
-  await api('/api/add', {title, focus: String(focus)});
-  $("#title").value = '';
+  await api('/api/add', {title, due: String(minutes($('#due').value))});
+  $('#title').value=''; $('#due').value='';
   refresh();
 });
 
-$("#list").addEventListener('click', async (e) => {
+$('#list').addEventListener('click', async (e) => {
   const done = e.target.closest('[data-done]');
-  const skip = e.target.closest('[data-skip]');
+  const later = e.target.closest('[data-later]');
   if(done){ await api('/api/done', {id: done.dataset.done}); refresh(); }
-  else if(skip){ await api('/api/skip', {id: skip.dataset.skip}); refresh(); }
+  else if(later){ await api('/api/later', {id: later.dataset.later}); refresh(); }
 });
 
-document.querySelectorAll('[data-mode]').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    await api('/api/settings', {mode: btn.dataset.mode});
-    refresh();
-  });
-});
-
-$("#saveHa").addEventListener('click', async () => {
-  const body = { haUrl: $("#haUrl").value.trim(), haEntity: $("#haEntity").value.trim(), mode: 'ha' };
-  const tok = $("#haToken").value;
-  if(tok) body.haToken = tok;
+$('#saveTz').addEventListener('click', async () => {
+  const mode = $('#tzMode').value;
+  const body = {tzMode: mode};
+  if(mode==='manual') body.tzOffset = String(Math.round(parseFloat($('#tzOffset').value||'0')*60));
   await api('/api/settings', body);
-  $("#haToken").value = '';
-  refresh();
+  $('#status').textContent = 'Saved. Restarting…';
+  try { await api('/api/reboot', {}); } catch(e) {}
 });
 
-$("#syncHa").addEventListener('click', async () => {
-  $("#status").textContent = 'Syncing...';
-  await api('/api/ha/sync', {});
-  refresh();
-});
-
-$("#saveWifi").addEventListener('click', async () => {
-  const ssid = $("#ssid").value.trim();
+$('#saveWifi').addEventListener('click', async () => {
+  const ssid = $('#ssid').value.trim();
   if (!ssid) { alert('Type the network name first.'); return; }
-  await api('/api/settings', { ssid, pass: $("#pass").value });
-  $("#status").textContent = 'Saved. Yeller is restarting and will join ' + ssid + '...';
+  await api('/api/settings', { ssid, pass: $('#pass').value });
+  $('#status').textContent = 'Saved. Restarting and joining '+ssid+'…';
   try { await api('/api/reboot', {}); } catch (e) {}
 });
 
-$("#reset").addEventListener('click', async () => {
-  if (!confirm('Replace the list with the demo tasks?')) return;
+$('#reset').addEventListener('click', async () => {
+  if (!confirm('Replace the list with the demo reminders?')) return;
   await api('/api/reset', {});
   refresh();
 });
@@ -457,5 +435,4 @@ setInterval(refresh, 4000);
 /* forward declarations (also keeps Arduino's auto-prototypes happy) */
 static void render();
 static void updateLed();
-static void drawNowDynamic();
-bool haUpdateItem(const String& item, const char* status);
+static void applyTimezone();

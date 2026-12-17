@@ -1,22 +1,40 @@
 # Yeller
 
-A cheap yellow screen that remembers for you.
+A cheap yellow screen that remembers your routines for you.
 
-Yeller is a tiny desk display for ADHD brains, built on the
-**ESP32-2432S028R** ("Cheap Yellow Display"). It shows one thing at a time,
-makes time visible, and gives you a satisfying "done". It can sync with Home
-Assistant or run entirely on its own, with no account, no subscription and no
-cloud.
+Yeller is a tiny ambient reminder for ADHD brains, built on the
+**ESP32-2432S028R** ("Cheap Yellow Display"). Put it where you already look —
+inside the car-key box, by the door, on the kitchen bench. It shows the next
+daily reminder at the time it matters: take meds, pack lunch, go for a walk,
+journal. Tap **Done** and it clears until tomorrow. No account, no subscription,
+no cloud, no hub required.
 
 This repository contains:
 
 | Path | What it is |
 |---|---|
-| `docs/` | The GitHub Pages site: concept, demo, flash button, build guide and printable reflector. |
-| `docs/firmware/` | The ready-to-flash binary and its ESP Web Tools manifest. |
-| `firmware/arduino/yeller/` | The firmware as one Arduino sketch (`yeller.ino` + `yeller.h`). |
+| `docs/` | The GitHub Pages site: concept, interactive demo, flash button, build guide and printable reflector. |
+| `docs/firmware/` | Ready-to-flash binaries and their ESP Web Tools manifests. |
+| `firmware/arduino/yeller/` | The firmware as one Arduino sketch (`yeller.ino`, `yeller.h`, `qrcodegen.c`, `qrcodegen.h`). |
 | `firmware/platformio.ini` | Builds that same sketch from the command line. |
 | `docs/reflector.html` | Printable paper reflector template and assembly instructions. |
+
+## What v0.2 does
+
+- Daily reminders with an optional due time, e.g. 08:00 Take meds, 12:30 Go for
+  a walk. Leave the time blank for an "any time" reminder.
+- Shows one reminder at a time. Overdue reminders stay visible until handled;
+  **Later** hides one until tomorrow; **Done** clears it for the rest of the day.
+- The onboard RGB LED glows green while waiting, amber when the next routine is
+  due within an hour, red once overdue, and soft white when everything is done.
+- Top-bar **SETUP** chip opens a screen with a scannable QR code and the device
+  address for the phone page.
+- Phone page at `http://yeller.local` (or the IP shown on screen) to add
+  reminders, mark them done or later, set the time zone, and enter Wi-Fi details.
+- Time zone setting supports Australia/Sydney (with daylight saving), UTC, or a
+  manual UTC offset. The clock syncs over NTP once Wi-Fi is connected.
+
+No PIR, no buzzer, no extra parts. v1 is just the screen, touch and glow.
 
 ## Publish the page (GitHub Pages)
 
@@ -41,9 +59,7 @@ serial port.
 
 ## Flash the firmware
 
-The first version needs **no soldering and no extra parts** — just a CYD and a
-USB cable. The onboard RGB LED is the ambient reminder, and the touchscreen is
-the only input.
+This needs **no soldering and no extra parts** — just a CYD and a USB cable.
 
 ### Option 1 — from the browser (nothing to install)
 
@@ -74,7 +90,8 @@ driver if the port still does not show up.
 4. **Sketch → Include Library → Manage Libraries**, install:
    - **LovyanGFX**
    - **ArduinoJson** (7.x)
-5. Open `firmware/arduino/yeller/yeller.ino` and keep `yeller.h` beside it.
+5. Open `firmware/arduino/yeller/yeller.ino`. Keep `yeller.h`, `qrcodegen.h`
+   and `qrcodegen.c` in the same folder; the IDE compiles them together.
    The default build is for the **dual-USB (ST7789)** board. For a **single
    Micro-USB (ILI9341)** board, add this line near the top of `yeller.h`,
    before the `class LGFX` block:
@@ -85,6 +102,10 @@ driver if the port still does not show up.
 6. **Tools → Board → ESP32 Arduino → ESP32 Dev Module**.
    **Tools → Partition Scheme → Huge APP (3MB No OTA/1MB SPIFFS)**.
 7. Select the port and press **Upload**.
+
+The QR code generator is [Nayuki's QR Code generator](https://www.nayuki.io/page/qr-code-generator-library)
+(MIT licensed); `qrcodegen.c` and `qrcodegen.h` are included in the sketch
+folder so no extra library is needed.
 
 If the upload hangs on `Connecting...`, hold **BOOT**, tap **EN**, release
 both, and upload again. The serial monitor runs at 115200 baud.
@@ -105,29 +126,16 @@ so there is only one copy of the code. The panel is selected with a build flag
 
 The device creates a Wi-Fi network called **Yeller**. Join it from your phone
 and open `http://192.168.4.1`. Enter your own 2.4GHz network on that page and
-the board restarts onto it, at `http://yeller.local`. Add a few tasks and it
-starts showing the first one.
+the board restarts onto it, at `http://yeller.local`. Set your time zone on the
+same page so the clock and reminder times are right.
+
+Tap **SETUP** on the device screen to show the address and a QR code. Scan it
+with your phone to open the phone page, add your reminders, and tap **Done** on
+screen when you finish one.
 
 No Wi-Fi is fine too: the device keeps running its own portal at
-`http://192.168.4.1` whenever it cannot join a network.
-
-### Optional: Home Assistant
-
-Yeller works on its own, but if you run Home Assistant you can point it at a
-`todo.` list:
-
-- Create a long-lived access token in your HA profile.
-- In the Yeller portal, choose **Home Assistant** under *Where tasks live*.
-- Enter the URL (e.g. `http://homeassistant.local:8123`), the token, and the
-  entity (e.g. `todo.yeller`).
-- Press **Save**, then **Sync now**.
-
-Yeller reads `todo.get_items` and marks items complete with
-`todo.update_item`. If HA is unreachable it keeps the last list and keeps
-working.
-
-Do not expose the Yeller portal to the internet. The token stays on the device
-and is never sent to the browser.
+`http://192.168.4.1` whenever it cannot join a network, though the clock needs
+Wi-Fi to sync.
 
 ## Rebuild the download binaries
 
@@ -141,9 +149,9 @@ pio run -e cyd_micro_usb
 ESPTOOL=~/.platformio/packages/tool-esptool/esptool
 BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
 
-# dual USB / ST7789 (original filename, for existing links)
+# dual USB / ST7789
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.1.0.bin \
+  -o ../docs/firmware/yeller-0.2.0.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd/bootloader.bin \
   0x8000 .pio/build/cyd/partitions.bin \
@@ -152,7 +160,7 @@ $ESPTOOL --chip esp32 merge-bin \
 
 # single Micro-USB / ILI9341
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.1.1-ili9341.bin \
+  -o ../docs/firmware/yeller-0.2.0-ili9341.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd_micro_usb/bootloader.bin \
   0x8000 .pio/build/cyd_micro_usb/partitions.bin \
@@ -164,16 +172,15 @@ Each manifest in `docs/firmware/` points at one merged image. Bump
 `YELLER_VERSION` in the matching `platformio.ini` environment, the binary
 filename and its manifest together when a version changes.
 
-## Roadmap
+## Roadmap (not in v1)
 
-Version 1 deliberately stays small. Ideas parked for later:
-
-- PIR motion sensor — wake the screen when you sit down.
+- PIR motion sensor — wake the screen when you reach for your keys.
 - Buzzer — optional audible nudge, with a mute.
-- 3D-printed stand / wall mount.
+- 3D-printed car-key box lid / wall mount.
 - Battery + deep sleep.
-- Multiple todo lists and per-task focus lengths.
+- Weekday-only routines.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See `LICENSE`. `qrcodegen.c` / `qrcodegen.h` are MIT licensed by Project
+Nayuki.
