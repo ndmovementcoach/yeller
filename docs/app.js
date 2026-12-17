@@ -15,6 +15,7 @@
   let deferredId = "";
   let deferredDay = "";
   let view = "now"; // now | today | done | connect
+  let qrMode = "url"; // url | wifi
 
   function uid() { return "t" + Math.random().toString(36).slice(2, 9); }
   function dayStr(d = new Date()) {
@@ -198,6 +199,27 @@
     });
     $("#doneEmpty").style.display = done.length ? "none" : "block";
 
+    // connect view
+    const ap = $("#demoApMode") ? $("#demoApMode").checked : false;
+    const heading = $("#connectHeading");
+    const note = $("#connectNote");
+    const url = $("#demoUrl");
+    const toggles = $("#qrToggles");
+    if (ap) {
+      if (heading) heading.textContent = qrMode === "wifi" ? "Join Yeller Wi-Fi" : "Scan for setup page";
+      if (url) url.textContent = qrMode === "wifi" ? "Wi-Fi: Yeller (open)" : "http://192.168.4.1";
+      if (note) note.textContent = qrMode === "wifi" ? "Scan to join the Yeller hotspot, then open the setup page." : "Not on home Wi-Fi yet. Use Join Wi-Fi QR if needed.";
+      if (toggles) toggles.style.display = "flex";
+    } else {
+      if (heading) heading.textContent = "Scan to add reminders";
+      if (url) url.textContent = "http://yeller.local";
+      if (note) note.textContent = "On the real screen this is a scannable QR code for the phone page.";
+      if (toggles) toggles.style.display = "none";
+    }
+    const join = $("#btnQrJoin"); const page = $("#btnQrPage");
+    if (join) join.classList.toggle("is-active", qrMode === "wifi");
+    if (page) page.classList.toggle("is-active", qrMode !== "wifi");
+
     // side list
     const list = $("#taskList");
     list.innerHTML = "";
@@ -253,9 +275,14 @@
     }));
 
     $$(".screen-ui__tab[data-view]").forEach(btn => btn.addEventListener("click", () => { view = btn.dataset.view; render(); }));
+    const setQr = (m) => { qrMode = m; render(); };
     $("#btnSetup").addEventListener("click", () => { view = view === "connect" ? "now" : "connect"; render(); });
     $("#btnShowSetup").addEventListener("click", () => { view = "connect"; render(); });
     $("#btnConnectBack").addEventListener("click", () => { view = "now"; render(); });
+    const qj=$("#btnQrJoin"), qp=$("#btnQrPage"), ap=$("#demoApMode");
+    if(qj) qj.addEventListener("click", ()=>setQr("wifi"));
+    if(qp) qp.addEventListener("click", ()=>setQr("url"));
+    if(ap) ap.addEventListener("change", ()=>render());
 
     $("#btnDone").addEventListener("click", () => { const c = pickCurrent(); if (c) markDone(c.id); });
     $("#btnLater").addEventListener("click", () => { const c = pickCurrent(); if (c) markLater(c.id); });

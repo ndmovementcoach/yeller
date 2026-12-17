@@ -23,7 +23,7 @@
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.2.0"
+#define YELLER_VERSION "0.2.1"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -194,6 +194,7 @@ static bool     webStarted  = false;
 static uint32_t lastSave    = 0;
 static uint32_t lastTick    = 0;
 static uint32_t rebootAt    = 0;
+static bool     connectQr   = false; // when true, SETUP shows "join Yeller" QR in AP mode
 static LedState ledDrawn    = (LedState)-1;
 static String   toastMsg;
 static uint32_t toastUntil  = 0;
@@ -321,10 +322,15 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
   <div class="card">
     <h2>Wi-Fi</h2>
     <p class="hint" id="wifiNow"></p>
+    <div class="row" style="margin:8px 0 4px">
+      <button type="button" id="scanWifi" class="ghost">Scan networks</button>
+      <span class="tiny" id="scanStatus"></span>
+    </div>
+    <ul id="scanList" style="margin:6px 0 8px"></ul>
     <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
     <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
     <button type="button" id="saveWifi" class="green">Save and restart</button>
-    <p class="tiny">2.4&nbsp;GHz only. After it restarts, open <b>yeller.local</b> or scan the QR on the screen.</p>
+    <p class="tiny">2.4&nbsp;GHz only. After it restarts, tap <b>SETUP</b> on the screen for the QR/address. If the clock is wrong, connect Wi-Fi first so it can sync the time.</p>
   </div>
 
   <div class="card">
@@ -410,6 +416,28 @@ $('#saveTz').addEventListener('click', async () => {
   await api('/api/settings', body);
   $('#status').textContent = 'Saved. Restarting…';
   try { await api('/api/reboot', {}); } catch(e) {}
+});
+
+$('#scanWifi').addEventListener('click', async () => {
+  $('#scanStatus').textContent = 'Scanning…';
+  $('#scanList').innerHTML = '';
+  try {
+    const r = await api('/api/scan');
+    const nets = r.networks || [];
+    $('#scanStatus').textContent = nets.length ? (nets.length + ' networks') : 'No networks found.';
+    $('#scanList').innerHTML = nets.map(n => '<li><span class="title">'+esc(n.ssid)+'</span>'
+      + '<span class="pill">'+(n.secure?'secured':'open')+' '+n.rssi+'dBm</span>'
+      + '<button class="ghost" data-ssid="'+esc(n.ssid)+'">Use</button></li>').join('');
+  } catch(e) {
+    $('#scanStatus').innerHTML = '<span class="danger">Scan failed.</span>';
+  }
+});
+
+$('#scanList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ssid]');
+  if(!b) return;
+  $('#ssid').value = b.dataset.ssid;
+  $('#pass').focus();
 });
 
 $('#saveWifi').addEventListener('click', async () => {

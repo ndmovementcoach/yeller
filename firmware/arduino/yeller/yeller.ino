@@ -297,6 +297,11 @@ static String portalUrl() {
   return String("http://") + WiFi.localIP().toString();
 }
 
+static String wifiQrPayload() {
+  // Open network QR for the Yeller setup hotspot.
+  return String("WIFI:T:nopass;S:Yeller;;");
+}
+
 static void drawTopBar() {
   tft.fillRect(0, 0, 320, 28, C_SUN);
   tft.setTextColor(C_INK, C_SUN);
@@ -460,24 +465,27 @@ static void drawList(bool doneList) {
 static void drawConnect() {
   tft.fillRect(0, 56, 320, 184, C_BG);
   String url = portalUrl();
+  bool showWifiQr = apMode && connectQr;
+  String payload = showWifiQr ? wifiQrPayload() : url;
+  const char* heading = showWifiQr ? "Join Yeller Wi-Fi" : (apMode ? "Scan for setup page" : "Scan to add reminders");
 
   tft.setTextColor(C_MUTED, C_BG);
   tft.setTextDatum(lgfx::textdatum_t::middle_center);
   tft.setFont(&fonts::Font2);
-  tft.drawString("Scan to add reminders", 160, 66);
+  tft.drawString(heading, 160, 66);
 
   const int MAXV = 6;
   uint8_t qrcode[qrcodegen_BUFFER_LEN_FOR_VERSION(MAXV)];
   uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(MAXV)];
-  bool ok = qrcodegen_encodeText(url.c_str(), temp, qrcode, qrcodegen_Ecc_MEDIUM,
+  bool ok = qrcodegen_encodeText(payload.c_str(), temp, qrcode, qrcodegen_Ecc_MEDIUM,
                                  1, MAXV, qrcodegen_Mask_AUTO, true);
   if (ok) {
     int size = qrcodegen_getSize(qrcode);
     int scale = 4;
-    while (size * scale > 116 && scale > 2) scale--;
+    while (size * scale > 108 && scale > 2) scale--;
     int px = size * scale;
     int left = (320 - px) / 2;
-    int top = 74;
+    int top = 72;
     tft.fillRect(left - 4, top - 4, px + 8, px + 8, C_WHITE);
     for (int yy = 0; yy < size; yy++) {
       for (int xx = 0; xx < size; xx++) {
@@ -488,14 +496,30 @@ static void drawConnect() {
     }
     tft.setTextColor(C_INK, C_BG);
     tft.setTextDatum(lgfx::textdatum_t::middle_center);
-    tft.drawString(url, 160, 196);
+    if (showWifiQr) {
+      tft.drawString("Wi-Fi: Yeller (open)", 160, 186);
+      tft.setTextColor(C_MUTED, C_BG);
+      tft.drawString("Then open " + url, 160, 200);
+    } else {
+      tft.drawString(url, 160, 190);
+      if (apMode) {
+        tft.setTextColor(C_MUTED, C_BG);
+        tft.drawString("Not on home Wi-Fi yet", 160, 204);
+      }
+    }
   } else {
     tft.setTextColor(C_RED, C_BG);
     tft.setTextDatum(lgfx::textdatum_t::middle_center);
-    tft.drawString(url, 160, 140);
+    tft.drawString(payload, 160, 140);
   }
 
-  drawButton(110, 210, 100, 26, C_SUN, "Back");
+  if (apMode) {
+    drawButton(14, 210, 96, 26, showWifiQr ? C_SUN : 0xEF5D, "Join WiFi");
+    drawButton(118, 210, 88, 26, showWifiQr ? 0xEF5D : C_SUN, "Page URL");
+    drawButton(214, 210, 92, 26, C_BG, "Back");
+  } else {
+    drawButton(110, 210, 100, 26, C_SUN, "Back");
+  }
 }
 
 static void render() {
@@ -570,7 +594,13 @@ static void handleTouch(int16_t x, int16_t y) {
   }
 
   if (view == V_CONNECT) {
-    if (inRect(x, y, 110, 210, 100, 26)) { view = V_NOW; render(); }
+    if (apMode) {
+      if (inRect(x, y, 14, 210, 96, 26)) { connectQr = true; render(); return; }
+      if (inRect(x, y, 118, 210, 88, 26)) { connectQr = false; render(); return; }
+      if (inRect(x, y, 214, 210, 92, 26)) { view = V_NOW; render(); return; }
+    } else {
+      if (inRect(x, y, 110, 210, 100, 26)) { view = V_NOW; render(); }
+    }
     return;
   }
 
@@ -683,10 +713,37 @@ static void handleSettings() {
   sendJson(stateJson());
 }
 
+static void handleScan() {
+  // Ensure STA is active for scanning; keep AP running in setup mode.
+  if (apMode) WiFi.mode(WIFI_AP_STA);
+  int n = WiFi.scanNetworks(/*async=*/false, /*hidden=*/false);
+  JsonDocument doc;
+  JsonArray arr = doc["networks"].to<JsonArray>();
+  if (n > 0) {
+    // simple de-dupe by SSID, keep strongest
+    for (int i = 0; i < n && arr.size() < 20; i++) {
+      String name = WiFi.SSID(i);
+      if (name.length() == 0) continue;
+      bool seen = false;
+      for (JsonObject o : arr) { if (String((const char*)o["ssid"]) == name) { seen = true; break; } }
+      if (seen) continue;
+      JsonObject o = arr.add<JsonObject>();
+      o["ssid"] = name;
+      o["rssi"] = WiFi.RSSI(i);
+      o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+    }
+  }
+  doc["count"] = (n < 0) ? 0 : n;
+  WiFi.scanDelete();
+  String out; serializeJson(doc, out);
+  sendJson(out);
+}
+
 static void startWeb() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/state", HTTP_GET, handleState);
   server.on("/api/health", HTTP_GET, handleHealth);
+  server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/add", HTTP_POST, handleAdd);
   server.on("/api/done", HTTP_POST, handleDone);
   server.on("/api/later", HTTP_POST, handleLater);
@@ -707,7 +764,7 @@ static void startWeb() {
 /* ------------------------------------------------------------------ */
 
 static void startAp() {
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(WIFI_AP_STA); // AP+STA so the setup page can scan for home networks
   WiFi.softAP("Yeller");
   apMode = true;
   dns.start(53, "*", WiFi.softAPIP());

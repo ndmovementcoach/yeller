@@ -126,7 +126,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 .screen-qr__find--bl { bottom: -3px; left: -3px; }
 .screen-qr__url { margin-top: 8px; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .screen-qr__note { margin-top: 2px; font-size: 9px; line-height: 1.35; color: #7a756b; max-width: 220px; }
-.screen-qr__back { flex: none; padding: 5px 22px; margin-top: 6px; font-size: 11px; }
+.screen-qr__back { flex: none; }
+.screen-qr__toggles { display:none; gap:6px; margin-top:6px; flex-wrap:wrap; justify-content:center; }
+.screen-qr__toggle { flex:none; padding:5px 10px; font-size:10px; }
+.screen-qr__toggle.is-active { outline:2px solid #1a1815; outline-offset:1px; }
+.demo-check { display:flex; gap:8px; align-items:flex-start; font-size:.84rem; color:var(--muted); margin:10px 0 12px; line-height:1.4; }
+.demo-check input { margin-top:2px; }
 .screen-toast { position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 10px 14px; background: #1a1815; color: #ffd23f; font-size: 13px; font-weight: 800; border-radius: 10px; text-align: center; opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .2s ease; pointer-events: none; }
 .screen-toast.is-show { opacity: 1; transform: translateY(0); }
 .device__screen { position: relative; }
