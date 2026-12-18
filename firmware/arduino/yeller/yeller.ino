@@ -24,6 +24,10 @@
 
 #include "yeller.h"
 
+/* Live debug state (serial log + /debug page) */
+static int      pirRaw    = LOW;
+static uint32_t lastDebug = 0;
+
 /* ------------------------------------------------------------------ */
 /*  Time helpers                                                      */
 /* ------------------------------------------------------------------ */
@@ -132,6 +136,25 @@ static void readLdr() {
   int raw = analogRead(PIN_LDR);
   ldrRaw = (ldrRaw == 0) ? raw : (int)((ldrRaw * 7 + raw) / 8);
   ldrDark = ldrRaw >= (int)ldrThreshold;
+}
+
+static uint32_t wakeRemaining() {
+  return (wakeUntil > millis()) ? (wakeUntil - millis()) / 1000 : 0;
+}
+
+static uint8_t liveBrightness() {
+  return (isNight() && millis() > wakeUntil) ? nightDisp : dispBright;
+}
+
+static void debugLine() {
+  Serial.printf("DBG up=%lus ldr=%d smooth=%d dark=%s thr=%d night=%s(%s) disp=%d pir=%s IO22=%s wake=%lus wifi=%s\n",
+    (unsigned long)(millis() / 1000),
+    analogRead(PIN_LDR), ldrRaw,
+    ldrDark ? "Y" : "N", ldrThreshold,
+    nightMode.c_str(), isNight() ? "on" : "off", liveBrightness(),
+    pirEnabled ? "on" : "off", pirRaw == HIGH ? "HIGH" : "LOW",
+    (unsigned long)wakeRemaining(),
+    (WiFi.status() == WL_CONNECTED) ? "STA" : (apMode ? "AP" : "off"));
 }
 
 /* ------------------------------------------------------------------ */
@@ -258,9 +281,9 @@ static void saveState() {
 
 static void loadState() {
   String raw = prefs.getString("state", "");
-  if (raw.length() == 0) return;
+  if (raw.length() == 0) { Serial.println("NVS: no saved state"); return; }
   JsonDocument doc;
-  if (deserializeJson(doc, raw)) return;
+  if (deserializeJson(doc, raw)) { Serial.println("NVS: saved state unreadable, ignored"); return; }
   ssid = doc["ssid"] | "";
   pass = doc["pass"] | "";
   tzMode = doc["tzMode"] | "sydney";
@@ -290,6 +313,8 @@ static void loadState() {
     tasks.push_back(t);
   }
   ensureCurrent();
+  Serial.printf("NVS: loaded state (Wi-Fi %s, %d reminders)\n",
+    ssid.length() ? "saved" : "not set", (int)tasks.size());
 }
 
 static void seedDemo() {
@@ -765,6 +790,38 @@ static void handleRoot() {
 static void handleState() { sendJson(stateJson()); }
 static void handleHealth() { sendJson(String("{\"ok\":true,\"version\":\"") + YELLER_VERSION + "\"}"); }
 
+static void handleDebugPage() {
+  server.send_P(200, "text/html; charset=utf-8", DEBUG_HTML);
+}
+
+static void handleDebug() {
+  JsonDocument doc;
+  doc["version"] = YELLER_VERSION;
+  doc["uptimeSec"] = millis() / 1000;
+  doc["freeHeap"] = ESP.getFreeHeap();
+  doc["wifi"] = (WiFi.status() == WL_CONNECTED) ? "connected" : (apMode ? "AP" : "off");
+  doc["ssid"] = (WiFi.status() == WL_CONNECTED) ? WiFi.SSID() : ssid;
+  doc["ip"] = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
+  doc["apMode"] = apMode;
+  doc["clock"] = nowClock();
+  doc["ldrPin"] = PIN_LDR;
+  doc["ldrRaw"] = analogRead(PIN_LDR);
+  doc["ldrSmooth"] = ldrRaw;
+  doc["ldrThreshold"] = ldrThreshold;
+  doc["ldrDark"] = ldrDark;
+  doc["nightMode"] = nightMode;
+  doc["isNight"] = isNight();
+  doc["wakeRemainingSec"] = wakeRemaining();
+  doc["dispBright"] = dispBright;
+  doc["nightDisp"] = nightDisp;
+  doc["displayOff"] = displayOff;
+  doc["pirPin"] = PIN_PIR;
+  doc["pirEnabled"] = pirEnabled;
+  doc["pirState"] = (pirRaw == HIGH) ? "HIGH" : "LOW";
+  doc["wakeSec"] = wakeSec;
+  String out; serializeJson(doc, out); sendJson(out);
+}
+
 static void handleAdd() {
   String title = server.arg("title");
   uint16_t due = (uint16_t) constrain(server.arg("due").toInt(), 0, 1439);
@@ -825,6 +882,8 @@ static void handleSettings() {
   if (server.hasArg("wakeSec")) wakeSec = (uint16_t) constrain(server.arg("wakeSec").toInt(), 5, 600);
   applyTimezone();
   saveState();
+  Serial.printf("SET: saved ldrThr=%d pir=%s wake=%lus tz=%s\n",
+    ldrThreshold, pirEnabled ? "on" : "off", (unsigned long)wakeSec, tzLabel().c_str());
   ledDrawn = (LedState)-1; // force LED refresh
   applyDisplay();
   updateLed();
@@ -862,6 +921,8 @@ static void startWeb() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/state", HTTP_GET, handleState);
   server.on("/api/health", HTTP_GET, handleHealth);
+  server.on("/debug", HTTP_GET, handleDebugPage);
+  server.on("/api/debug", HTTP_GET, handleDebug);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/add", HTTP_POST, handleAdd);
   server.on("/api/done", HTTP_POST, handleDone);
@@ -887,10 +948,12 @@ static void startAp() {
   WiFi.softAP("Yeller");
   apMode = true;
   dns.start(53, "*", WiFi.softAPIP());
+  Serial.printf("Wi-Fi: AP mode 'Yeller' at %s\n", WiFi.softAPIP().toString().c_str());
 }
 
 static void connectWifi() {
-  if (ssid.length() == 0) { startAp(); return; }
+  if (ssid.length() == 0) { Serial.println("Wi-Fi: no saved network"); startAp(); return; }
+  Serial.printf("Wi-Fi: connecting to '%s'...\n", ssid.c_str());
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid.c_str(), pass.c_str());
   uint32_t start = millis();
@@ -903,7 +966,9 @@ static void connectWifi() {
     // configTime() resets TZ to UTC; re-apply the selected timezone after.
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
     applyTimezone();
+    Serial.printf("Wi-Fi: connected, IP %s\n", WiFi.localIP().toString().c_str());
   } else {
+    Serial.printf("Wi-Fi: failed to connect to '%s', falling back to AP\n", ssid.c_str());
     startAp();
   }
 }
@@ -915,6 +980,7 @@ static void connectWifi() {
 void setup() {
   Serial.begin(115200);
   delay(200);
+  Serial.printf("\nYeller v%s — LDR GPIO%d, PIR GPIO%d\n", YELLER_VERSION, PIN_LDR, PIN_PIR);
 
   pinMode(PIN_LED_R, OUTPUT);
   pinMode(PIN_LED_G, OUTPUT);
@@ -976,11 +1042,23 @@ void loop() {
   }
   wasDown = down;
 
-  // optional PIR motion wake (IO22, HIGH on motion)
-  if (pirEnabled && digitalRead(PIN_PIR) == HIGH) {
+  // optional PIR motion wake (IO22, HIGH on motion); also polled for debug
+  static int lastPirSeen = LOW;
+  static uint32_t lastPirWakeLog = 0;
+  int pirNow = digitalRead(PIN_PIR);
+  if (pirNow != lastPirSeen) {
+    lastPirSeen = pirNow;
+    Serial.printf("PIR: IO22 %s\n", pirNow == HIGH ? "HIGH (motion)" : "LOW");
+  }
+  pirRaw = pirNow;
+  if (pirEnabled && pirRaw == HIGH) {
     uint32_t ms = (uint32_t)wakeSec * 1000UL;
     if (isNight() && millis() > wakeUntil) wakeDisplay(ms);
     else wakeUntil = millis() + ms;
+    if (millis() - lastPirWakeLog >= 1000) {
+      lastPirWakeLog = millis();
+      Serial.printf("PIR: wake held %lus\n", (unsigned long)wakeSec);
+    }
   }
 
   // 1s tick
@@ -989,13 +1067,17 @@ void loop() {
     lastTick += 1000;
     if ((int32_t)(now - lastTick) > 2000) lastTick = now; // catch up after stall
 
-    // LDR read (throttled) for auto night mode
-    if (nightMode == "ldr" && now - lastLdr >= 2000) {
+    // LDR read (throttled) so the debug page is useful in any night mode
+    if (now - lastLdr >= 2000) {
       lastLdr = now;
       bool wasDark = ldrDark;
       readLdr();
-      if (ldrDark != wasDark) { applyDisplay(); ledDrawn = (LedState)-1; updateLed(); }
+      if (ldrDark != wasDark) {
+        Serial.printf("LDR: dark=%s raw=%d threshold=%d\n", ldrDark ? "Y" : "N", ldrRaw, ldrThreshold);
+        applyDisplay(); ledDrawn = (LedState)-1; updateLed();
+      }
     }
+    if (now - lastDebug >= 2000) { lastDebug = now; debugLine(); }
     applyDisplay();
     // refresh LED for night/wake transitions
     ledDrawn = (LedState)-1;

@@ -23,7 +23,7 @@
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.2.3"
+#define YELLER_VERSION "0.2.4"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -397,6 +397,7 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
     <h2>Device</h2>
     <div class="row">
       <button type="button" id="reset" class="ghost">Reset demo reminders</button>
+      <a class="ghost" href="/debug" style="text-decoration:none;padding:8px 12px;border:1px solid #d8cfae;border-radius:10px;font-weight:700">Debug page</a>
       <span class="tiny">Version <span id="version"></span></span>
     </div>
   </div>
@@ -584,6 +585,73 @@ $('#reset').addEventListener('click', async () => {
 
 refresh();
 setInterval(refresh, 4000);
+</script>
+</body>
+</html>)rawliteral";
+
+/* Live sensor / wake debug page, linked from the Device card. */
+static const char DEBUG_HTML[] PROGMEM = R"rawliteral(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffd23f">
+<link rel="icon" href="data:,">
+<title>Yeller — debug</title>
+<style>
+  :root{--sun:#ffd23f;--paper:#fff8e8;--ink:#1a1815;--muted:#6a655c;--line:#e7dcc2;--ok:#4aa06a;--bad:#d0614a;}
+  *{box-sizing:border-box} body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink)}
+  .wrap{max-width:640px;margin:0 auto;padding:18px 14px 40px}
+  h1{margin:0;font-size:1.8rem} .sub{color:var(--muted);margin:4px 0 16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.9rem}
+  th{width:44%;color:var(--muted);font-weight:600}
+  tr:last-child th,tr:last-child td{border-bottom:0}
+  .hi{font-weight:800;color:var(--ok)} .lo{color:var(--muted)}
+  a{color:var(--ink);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Yeller debug</h1>
+  <p class="sub">Live values from the board. Refreshes every second. <a href="/">Back to setup</a></p>
+  <div class="card"><table><tbody id="rows"></tbody></table></div>
+  <p class="sub">GPIO34 = front light sensor (R21). GPIO22 = optional PIR input. This page shows no Wi-Fi password.</p>
+</div>
+<script>
+const rows = [
+  ['Version', d=>d.version],
+  ['Uptime', d=>d.uptimeSec+' s'],
+  ['Free heap', d=>d.freeHeap+' bytes'],
+  ['Wi-Fi', d=>d.wifi+(d.ssid?' · '+d.ssid:'')+(d.ip?' · '+d.ip:'')],
+  ['Clock', d=>d.clock],
+  ['LDR pin', d=>'GPIO'+d.ldrPin],
+  ['LDR instant', d=>d.ldrRaw],
+  ['LDR smoothed', d=>d.ldrSmooth],
+  ['LDR threshold', d=>d.ldrThreshold],
+  ['LDR dark', d=>d.ldrDark?'YES':'no'],
+  ['Night mode', d=>d.nightMode+' · '+(d.isNight?'dark now':'not dark')],
+  ['Screen brightness', d=>d.displayOff?'off':d.dispBright+' / 255 (night '+d.nightDisp+')'],
+  ['PIR pin', d=>'GPIO'+d.pirPin],
+  ['PIR enabled', d=>d.pirEnabled?'YES':'no'],
+  ['PIR input', d=>d.pirState],
+  ['Wake setting', d=>d.wakeSec+' s'],
+  ['Wake remaining', d=>d.wakeRemainingSec+' s']
+];
+async function refresh(){
+  try {
+    const d = await (await fetch('/api/debug')).json();
+    document.getElementById('rows').innerHTML = rows.map(([k,f])=>{
+      const v = String(f(d));
+      const cls = (k==='PIR input'&&v==='HIGH')||k==='LDR dark'&&v==='YES' ? ' class="hi"' : '';
+      return '<tr><th>'+k+'</th><td'+cls+'>'+v.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td></tr>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('rows').innerHTML = '<tr><th>Error</th><td>'+e+'</td></tr>';
+  }
+}
+refresh(); setInterval(refresh, 1000);
 </script>
 </body>
 </html>)rawliteral";

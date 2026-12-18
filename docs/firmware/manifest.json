@@ -1,13 +1,13 @@
 {
   "name": "Yeller (USB-C / ST7789)",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "yeller-0.2.3.bin",
+          "path": "yeller-0.2.4.bin",
           "offset": 0
         }
       ]

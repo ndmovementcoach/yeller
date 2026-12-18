@@ -33,6 +33,9 @@ This repository contains:
   reminders, mark them done or later, set time/24-hour clock, scan/select Wi‑Fi, and adjust display/LED/night settings.
 - Time zone setting supports Australia/Sydney (with daylight saving), UTC, or a
   manual UTC offset. The clock syncs over NTP once Wi-Fi is connected.
+- Setup page links to a live **debug page** at `/debug` (LDR raw/smoothed/threshold,
+  PIR input on IO22, night/wake state, Wi-Fi). The same values are printed to
+  Serial at 115200 baud every 2 seconds for troubleshooting.
 
 No PIR, no buzzer, no extra parts. v1 is just the screen, touch and glow.
 
@@ -79,6 +82,12 @@ This uses [ESP Web Tools](https://esphome.github.io/esp-web-tools/) and the
 prebuilt images in `docs/firmware/`. If no port appears, hold **BOOT** while
 plugging the cable in. Some boards use a CH340 or CP210x USB chip; install that
 driver if the port still does not show up.
+
+Saved Wi-Fi details live in the ESP32's NVS area. Choosing **Erase** in the
+installer clears it; the current single-file merged image also covers that area,
+so expect to re-enter Wi-Fi details after any browser install. In Arduino IDE,
+"Erase Flash: All Flash Contents" clears them too, while the default sketch
+upload keeps them.
 
 ### Option 2 — Arduino IDE
 
@@ -151,7 +160,7 @@ BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/b
 
 # dual USB / ST7789
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.3.bin \
+  -o ../docs/firmware/yeller-0.2.4.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd/bootloader.bin \
   0x8000 .pio/build/cyd/partitions.bin \
@@ -160,7 +169,7 @@ $ESPTOOL --chip esp32 merge-bin \
 
 # single Micro-USB / ILI9341
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.3-ili9341.bin \
+  -o ../docs/firmware/yeller-0.2.4-ili9341.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd_micro_usb/bootloader.bin \
   0x8000 .pio/build/cyd_micro_usb/partitions.bin \
