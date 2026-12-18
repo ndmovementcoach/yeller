@@ -23,7 +23,7 @@
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.2.2"
+#define YELLER_VERSION "0.2.3"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -202,6 +202,8 @@ static bool     ldrDark       = false;
 static int      ldrRaw        = 0;
 static uint32_t lastLdr       = 0;
 static uint32_t wakeUntil     = 0;
+static uint16_t wakeSec       = 30;         // seconds to stay awake after touch/PIR
+static bool     pirEnabled    = false;
 static bool     displayOff    = false;
 
 static bool     apMode      = false;
@@ -221,6 +223,8 @@ static const int PIN_LED_G = 16;
 static const int PIN_LED_B = 17;
 /* Front LDR (R21) */
 static const int PIN_LDR   = 34;
+/* Optional PIR motion sensor (IO22 / P3) */
+static const int PIN_PIR   = 22;
 
 /* Palette */
 static const uint16_t C_BG      = 0xFFF3; // warm paper
@@ -288,6 +292,20 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
       <p class="sub">Tiny reminders where you'll see them. Edit the list here.</p>
     </div>
     <div class="status" id="status">Loading…</div>
+  </div>
+
+  <div class="card">
+    <h2>Wi-Fi</h2>
+    <p class="hint" id="wifiNow"></p>
+    <div class="row" style="margin:8px 0 4px">
+      <button type="button" id="scanWifi" class="ghost">Scan networks</button>
+      <span class="tiny" id="scanStatus"></span>
+    </div>
+    <ul id="scanList" style="margin:6px 0 8px"></ul>
+    <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
+    <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
+    <button type="button" id="saveWifi" class="green">Save and restart</button>
+    <p class="tiny">2.4&nbsp;GHz only. After it restarts, tap <b>SETUP</b> on the screen for the QR/address. If the clock is wrong, connect Wi-Fi first so it can sync the time.</p>
   </div>
 
   <div class="card">
@@ -367,22 +385,12 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
       <div class="field"><label for="ldrThreshold">LDR dark threshold (raw)</label><input id="ldrThreshold" type="number" min="0" max="4095" value="120"></div>
       <div class="field" style="display:flex;align-items:flex-end"><button type="button" id="calLdr" class="ghost">Use current LDR reading</button></div>
     </div>
-    <button type="button" id="saveDisplay" class="green">Save display &amp; LED</button>
-    <p class="tiny">Touch the screen to wake it for 30 seconds during night mode. LDR readings vary by board/backlight; cover the sensor and press “Use current LDR reading” to calibrate.</p>
-  </div>
-
-  <div class="card">
-    <h2>Wi-Fi</h2>
-    <p class="hint" id="wifiNow"></p>
-    <div class="row" style="margin:8px 0 4px">
-      <button type="button" id="scanWifi" class="ghost">Scan networks</button>
-      <span class="tiny" id="scanStatus"></span>
+    <div class="split">
+      <div class="field"><label><input type="checkbox" id="pirEnabled"> Wake on PIR motion (IO22)</label></div>
+      <div class="field"><label for="wakeSec">Wake duration (seconds)</label><input id="wakeSec" type="number" min="5" max="600" value="30"></div>
     </div>
-    <ul id="scanList" style="margin:6px 0 8px"></ul>
-    <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
-    <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
-    <button type="button" id="saveWifi" class="green">Save and restart</button>
-    <p class="tiny">2.4&nbsp;GHz only. After it restarts, tap <b>SETUP</b> on the screen for the QR/address. If the clock is wrong, connect Wi-Fi first so it can sync the time.</p>
+    <button type="button" id="saveDisplay" class="green">Save display &amp; LED</button>
+    <p class="tiny">Touch the screen (or PIR motion, if enabled) wakes it during night mode. LDR readings vary by board/backlight; cover the sensor and press “Use current LDR reading” to calibrate.</p>
   </div>
 
   <div class="card">
@@ -456,7 +464,9 @@ function render(){
   setIfIdle('#nightDisp', state.nightDisp ?? 0);
   setIfIdle('#nightLed', state.nightLed ?? 3);
   setIfIdle('#ldrThreshold', state.ldrThreshold ?? 120);
-  const ldr = 'Light sensor: '+(state.ldrRaw ?? 0)+' raw · '+(state.ldrDark ? 'dark' : 'bright')+' (threshold '+(state.ldrThreshold ?? 120)+')';
+  setIfIdle('#pirEnabled', !!state.pirEnabled);
+  setIfIdle('#wakeSec', state.wakeSec ?? 30);
+  const ldr = 'Light sensor: '+(state.ldrRaw ?? 0)+' raw · '+(state.ldrDark ? 'dark' : 'bright')+' (threshold '+(state.ldrThreshold ?? 120)+') · wake '+(state.wakeSec ?? 30)+'s' + (state.pirEnabled ? ' · PIR on' : '');
   $('#lightNow').textContent = ldr;
 
   $('#version').textContent = state.version || '';
@@ -515,10 +525,12 @@ $('#saveDisplay').addEventListener('click', async () => {
     nightEnd: String(minutes($('#nightEnd').value)),
     nightDisp: $('#nightDisp').value,
     nightLed: $('#nightLed').value,
-    ldrThreshold: $('#ldrThreshold').value
+    ldrThreshold: $('#ldrThreshold').value,
+    pirEnabled: $('#pirEnabled').checked ? '1':'0',
+    wakeSec: $('#wakeSec').value
   };
   await api('/api/settings', body);
-  clearDirty(['#dispBright','#ledBright','#nightMode','#nightStart','#nightEnd','#nightDisp','#nightLed','#ldrThreshold']);
+  clearDirty(['#dispBright','#ledBright','#nightMode','#nightStart','#nightEnd','#nightDisp','#nightLed','#ldrThreshold','#pirEnabled','#wakeSec']);
   $('#status').textContent = 'Display & LED settings saved.';
   refresh();
 });

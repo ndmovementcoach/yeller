@@ -237,6 +237,8 @@ static void saveState() {
   doc["nightDisp"] = nightDisp;
   doc["nightLed"] = nightLed;
   doc["ldrThreshold"] = ldrThreshold;
+  doc["pirEnabled"] = pirEnabled;
+  doc["wakeSec"] = wakeSec;
   doc["currentId"] = currentId;
   doc["deferredId"] = deferredId;
   doc["deferredDay"] = deferredDay;
@@ -272,6 +274,8 @@ static void loadState() {
   nightDisp = doc["nightDisp"] | 0;
   nightLed = doc["nightLed"] | 3;
   ldrThreshold = doc["ldrThreshold"] | 120;
+  pirEnabled = doc["pirEnabled"] | false;
+  wakeSec = doc["wakeSec"] | 30;
   currentId = doc["currentId"] | "";
   deferredId = doc["deferredId"] | "";
   deferredDay = doc["deferredDay"] | 0;
@@ -448,7 +452,7 @@ static void drawNow() {
     tft.setTextDatum(lgfx::textdatum_t::top_left);
     tft.setTextColor(late ? C_RED : C_INK, C_BG);
     tft.setFont(&fonts::Font7);
-    tft.drawString(fmtHHMM(c->due), 14, 94);
+    tft.drawString(fmtHHMM(c->due), 14, 88);
 
     // status line
     tft.setFont(&fonts::Font2);
@@ -458,23 +462,23 @@ static void drawNow() {
     else if (soon)  line = "Due in " + fmtSpan((int)c->due - nm);
     else            line = "Due in " + fmtSpan((int)c->due - nm);
     line += "  ·  " + String(left) + (left == 1 ? " left" : " left");
-    tft.drawString(line, 14, 138);
+    tft.drawString(line, 14, 144);
 
-    drawDayBar(14, 158, 292, 10, nm, c->due, late ? C_RED : (soon ? C_SUNDEEP : C_GREEN));
+    drawDayBar(14, 162, 292, 10, nm, c->due, late ? C_RED : (soon ? C_SUNDEEP : C_GREEN));
   } else {
     tft.setTextDatum(lgfx::textdatum_t::top_left);
     tft.setTextColor(C_INK, C_BG);
     tft.setFont(&fonts::Font4);
-    tft.drawString("ANY TIME", 14, 100);
+    tft.drawString("ANY TIME", 14, 96);
     tft.setFont(&fonts::Font2);
     tft.setTextColor(C_MUTED, C_BG);
-    tft.drawString(String(left) + " left today", 14, 138);
-    drawDayBar(14, 158, 292, 10, nm, 0, C_SUN);
+    tft.drawString(String(left) + " left today", 14, 144);
+    drawDayBar(14, 162, 292, 10, nm, 0, C_SUN);
   }
 
   // buttons
-  drawButton(10, 186, 148, 44, C_GREEN, "Done", C_WHITE);
-  drawButton(166, 186, 144, 44, C_SUN, "Later");
+  drawButton(10, 182, 148, 44, C_GREEN, "Done", C_WHITE);
+  drawButton(166, 182, 144, 44, C_SUN, "Later");
 }
 
 static void drawList(bool doneList) {
@@ -641,16 +645,22 @@ static bool inRect(int16_t x, int16_t y, int rx, int ry, int rw, int rh) {
   return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
 }
 
+static void wakeDisplay(uint32_t ms = 0) {
+  if (ms == 0) ms = (uint32_t)wakeSec * 1000UL;
+  wakeUntil = millis() + ms;
+  applyDisplay();
+  ledDrawn = (LedState)-1;
+  updateLed();
+}
+
 static void handleTouch(int16_t x, int16_t y) {
-  // Any touch wakes the screen/LED from night mode for 30 seconds.
+  // Any touch wakes the screen/LED from night mode.
   // First touch while dimmed/off only wakes (avoids accidental button presses).
   if (isNight() && millis() > wakeUntil) {
-    wakeUntil = millis() + 30000;
-    applyDisplay();
-    updateLed();
+    wakeDisplay();
     return;
   } else if (isNight()) {
-    wakeUntil = millis() + 30000;
+    wakeDisplay();
   }
 
   // top bar: SETUP chip (or anywhere right of the clock)
@@ -736,6 +746,8 @@ static String stateJson() {
   doc["ldrRaw"] = ldrRaw;
   doc["ldrDark"] = ldrDark;
   doc["isNight"] = isNight();
+  doc["pirEnabled"] = pirEnabled;
+  doc["wakeSec"] = wakeSec;
   JsonArray arr = doc["tasks"].to<JsonArray>();
   for (auto& t : tasks) {
     JsonObject o = arr.add<JsonObject>();
@@ -809,6 +821,8 @@ static void handleSettings() {
   if (server.hasArg("nightDisp"))  nightDisp  = (uint8_t) constrain(server.arg("nightDisp").toInt(), 0, 255);
   if (server.hasArg("nightLed"))   nightLed   = (uint8_t) constrain(server.arg("nightLed").toInt(), 0, 255);
   if (server.hasArg("ldrThreshold")) ldrThreshold = (uint16_t) constrain(server.arg("ldrThreshold").toInt(), 0, 4095);
+  if (server.hasArg("pirEnabled")) pirEnabled = server.arg("pirEnabled") == "1" || server.arg("pirEnabled") == "true";
+  if (server.hasArg("wakeSec")) wakeSec = (uint16_t) constrain(server.arg("wakeSec").toInt(), 5, 600);
   applyTimezone();
   saveState();
   ledDrawn = (LedState)-1; // force LED refresh
@@ -934,6 +948,7 @@ void setup() {
   today = todayEpochDay();
   analogSetAttenuation(ADC_11db); // LDR on GPIO34
   pinMode(PIN_LDR, INPUT);
+  pinMode(PIN_PIR, INPUT);
   readLdr();
   applyDisplay();
   ensureCurrent();
@@ -960,6 +975,13 @@ void loop() {
     lastTouch = millis();
   }
   wasDown = down;
+
+  // optional PIR motion wake (IO22, HIGH on motion)
+  if (pirEnabled && digitalRead(PIN_PIR) == HIGH) {
+    uint32_t ms = (uint32_t)wakeSec * 1000UL;
+    if (isNight() && millis() > wakeUntil) wakeDisplay(ms);
+    else wakeUntil = millis() + ms;
+  }
 
   // 1s tick
   uint32_t now = millis();
