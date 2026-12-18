@@ -1,6 +1,6 @@
 {
   "name": "Yeller (USB-C / ST7789)",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -9,7 +9,7 @@
         { "path": "bootloader.bin", "offset": 4096 },
         { "path": "partitions.bin", "offset": 32768 },
         { "path": "boot_app0.bin", "offset": 57344 },
-        { "path": "yeller-0.2.4-app.bin", "offset": 65536 }
+        { "path": "yeller-0.2.5-app.bin", "offset": 65536 }
       ]
     }
   ]

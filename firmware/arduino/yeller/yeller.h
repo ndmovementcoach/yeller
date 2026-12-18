@@ -23,7 +23,7 @@
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.2.4"
+#define YELLER_VERSION "0.2.5"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -282,6 +282,13 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
   .danger{color:var(--bad)}
   .ok{color:var(--ok)}
   .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  details.card{padding:0;overflow:hidden}
+  details.card > summary{padding:14px;cursor:pointer;font-size:1rem;font-weight:800;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  details.card > summary::-webkit-details-marker{display:none}
+  details.card > summary::after{content:'▾';color:var(--muted);font-size:.9rem;transition:transform .15s ease}
+  details.card:not([open]) > summary::after{transform:rotate(-90deg)}
+  details.card .card-body{padding:0 14px 14px}
+  details.card .card-body > :first-child{margin-top:0}
 </style>
 </head>
 <body>
@@ -294,113 +301,127 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
     <div class="status" id="status">Loading…</div>
   </div>
 
-  <div class="card">
-    <h2>Wi-Fi</h2>
-    <p class="hint" id="wifiNow"></p>
-    <div class="row" style="margin:8px 0 4px">
-      <button type="button" id="scanWifi" class="ghost">Scan networks</button>
-      <span class="tiny" id="scanStatus"></span>
-    </div>
-    <ul id="scanList" style="margin:6px 0 8px"></ul>
-    <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
-    <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
-    <button type="button" id="saveWifi" class="green">Save and restart</button>
-    <p class="tiny">2.4&nbsp;GHz only. After it restarts, tap <b>SETUP</b> on the screen for the QR/address. If the clock is wrong, connect Wi-Fi first so it can sync the time.</p>
-  </div>
-
-  <div class="card">
-    <h2>Add a reminder</h2>
-    <form id="addForm" class="row" style="align-items:flex-end">
-      <div style="flex:3;min-width:180px">
-        <label for="title">What to do</label>
-        <input id="title" maxlength="80" placeholder="e.g. Take meds" required>
+  <details class="card" id="wifiCard" open>
+    <summary>Wi-Fi</summary>
+    <div class="card-body">
+      <p class="hint" id="wifiNow"></p>
+      <div class="row" style="margin:8px 0 4px">
+        <button type="button" id="scanWifi" class="ghost">Scan networks</button>
+        <span class="tiny" id="scanStatus"></span>
       </div>
-      <div style="flex:1;min-width:110px">
-        <label for="due">When (optional)</label>
-        <input id="due" type="time">
+      <ul id="scanList" style="margin:6px 0 8px"></ul>
+      <div class="field"><label for="ssid">Network name</label><input type="text" id="ssid" placeholder="your 2.4GHz network" autocomplete="off"></div>
+      <div class="field"><label for="pass">Password</label><input type="password" id="pass" placeholder="leave blank if the network is open" autocomplete="off"></div>
+      <button type="button" id="saveWifi" class="green">Save and restart</button>
+      <p class="tiny">2.4&nbsp;GHz only. After it restarts, tap <b>SETUP</b> on the screen for the QR/address. If the clock is wrong, connect Wi-Fi first so it can sync the time.</p>
+    </div>
+  </details>
+
+  <details class="card" id="addCard" open>
+    <summary>Add a reminder</summary>
+    <div class="card-body">
+      <form id="addForm" class="row" style="align-items:flex-end">
+        <div style="flex:3;min-width:180px">
+          <label for="title">What to do</label>
+          <input id="title" maxlength="80" placeholder="e.g. Take meds" required>
+        </div>
+        <div style="flex:1;min-width:110px">
+          <label for="due">When (optional)</label>
+          <input id="due" type="time">
+        </div>
+        <div><button type="submit">Add</button></div>
+      </form>
+      <p class="hint">Leave the time blank for an “any time” reminder. Timed ones turn amber near the time and red when late.</p>
+    </div>
+  </details>
+
+  <details class="card" id="todayCard" open>
+    <summary>Today</summary>
+    <div class="card-body">
+      <ul id="list"></ul>
+      <p class="tiny" id="empty" style="display:none">Nothing left today. Add a reminder above, or enjoy the quiet.</p>
+      <p class="tiny" id="nowNote"></p>
+    </div>
+  </details>
+
+  <details class="card" id="doneCard" style="display:none">
+    <summary>Done today</summary>
+    <div class="card-body">
+      <ul id="doneList"></ul>
+      <p class="tiny">This list clears itself at midnight.</p>
+    </div>
+  </details>
+
+  <details class="card" id="timeCard">
+    <summary>Time</summary>
+    <div class="card-body">
+      <div class="field">
+        <label for="tzMode">Time zone</label>
+        <select id="tzMode">
+          <option value="sydney">Australia/Sydney (automatic daylight saving)</option>
+          <option value="utc">UTC</option>
+          <option value="manual">Manual UTC offset</option>
+        </select>
       </div>
-      <div><button type="submit">Add</button></div>
-    </form>
-    <p class="hint">Leave the time blank for an “any time” reminder. Timed ones turn amber near the time and red when late.</p>
-  </div>
+      <div class="field" id="manualTz" style="display:none">
+        <label for="tzOffset">Hours east of UTC (e.g. 10, or 9.5)</label>
+        <input id="tzOffset" type="number" min="-12" max="14" step="0.5" value="10">
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="clock24" checked> Use 24-hour clock</label>
+      </div>
+      <button type="button" id="saveTz" class="green">Save time settings</button>
+      <p class="tiny">The screen clock and reminder times use this. Changing time zone restarts the device.</p>
+    </div>
+  </details>
 
-  <div class="card">
-    <h2>Today</h2>
-    <ul id="list"></ul>
-    <p class="tiny" id="empty" style="display:none">Nothing left today. Add a reminder above, or enjoy the quiet.</p>
-    <p class="tiny" id="nowNote"></p>
-  </div>
+  <details class="card" id="displayCard">
+    <summary>Display &amp; LED</summary>
+    <div class="card-body">
+      <p class="hint" id="lightNow"></p>
+      <div class="split">
+        <div class="field"><label for="dispBright">Screen brightness (0-255)</label><input id="dispBright" type="number" min="0" max="255" value="220"></div>
+        <div class="field"><label for="ledBright">LED brightness (0-255, 255=max)</label><input id="ledBright" type="number" min="0" max="255" value="255"></div>
+      </div>
+      <div class="field">
+        <label for="nightMode">Dark / night mode</label>
+        <select id="nightMode">
+          <option value="schedule">Schedule (use times below)</option>
+          <option value="ldr">Light sensor (LDR) with schedule fallback</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="split">
+        <div class="field"><label for="nightStart">Night starts</label><input id="nightStart" type="time" value="22:00"></div>
+        <div class="field"><label for="nightEnd">Night ends</label><input id="nightEnd" type="time" value="07:00"></div>
+      </div>
+      <div class="split">
+        <div class="field"><label for="nightDisp">Screen when dark (0=off)</label><input id="nightDisp" type="number" min="0" max="255" value="0"></div>
+        <div class="field"><label for="nightLed">LED when dark (0=off, 3=dim)</label><input id="nightLed" type="number" min="0" max="255" value="3"></div>
+      </div>
+      <div class="split">
+        <div class="field"><label for="ldrThreshold">LDR dark threshold (raw)</label><input id="ldrThreshold" type="number" min="0" max="4095" value="120"></div>
+        <div class="field" style="display:flex;align-items:flex-end"><button type="button" id="calLdr" class="ghost">Use current LDR reading</button></div>
+      </div>
+      <div class="split">
+        <div class="field"><label><input type="checkbox" id="pirEnabled"> Wake on PIR motion (IO22)</label></div>
+        <div class="field"><label for="wakeSec">Wake duration (seconds)</label><input id="wakeSec" type="number" min="5" max="600" value="30"></div>
+      </div>
+      <button type="button" id="saveDisplay" class="green">Save display &amp; LED</button>
+      <p class="tiny">Touch the screen (or PIR motion, if enabled) wakes it during night mode. LDR readings vary by board/backlight; cover the sensor and press “Use current LDR reading” to calibrate.</p>
+    </div>
+  </details>
 
-  <div class="card" id="doneCard" style="display:none">
-    <h2>Done today</h2>
-    <ul id="doneList"></ul>
-    <p class="tiny">This list clears itself at midnight.</p>
-  </div>
-
-  <div class="card">
-    <h2>Time</h2>
-    <div class="field">
-      <label for="tzMode">Time zone</label>
-      <select id="tzMode">
-        <option value="sydney">Australia/Sydney (automatic daylight saving)</option>
-        <option value="utc">UTC</option>
-        <option value="manual">Manual UTC offset</option>
-      </select>
+  <details class="card" id="deviceCard">
+    <summary>Device</summary>
+    <div class="card-body">
+      <div class="row">
+        <button type="button" id="reset" class="ghost">Reset demo reminders</button>
+        <a class="ghost" href="/debug" style="text-decoration:none;padding:8px 12px;border:1px solid #d8cfae;border-radius:10px;font-weight:700">Debug page</a>
+        <span class="tiny">Version <span id="version"></span></span>
+      </div>
     </div>
-    <div class="field" id="manualTz" style="display:none">
-      <label for="tzOffset">Hours east of UTC (e.g. 10, or 9.5)</label>
-      <input id="tzOffset" type="number" min="-12" max="14" step="0.5" value="10">
-    </div>
-    <div class="field">
-      <label><input type="checkbox" id="clock24" checked> Use 24-hour clock</label>
-    </div>
-    <button type="button" id="saveTz" class="green">Save time settings</button>
-    <p class="tiny">The screen clock and reminder times use this. Changing time zone restarts the device.</p>
-  </div>
-
-  <div class="card">
-    <h2>Display &amp; LED</h2>
-    <p class="hint" id="lightNow"></p>
-    <div class="split">
-      <div class="field"><label for="dispBright">Screen brightness (0-255)</label><input id="dispBright" type="number" min="0" max="255" value="220"></div>
-      <div class="field"><label for="ledBright">LED brightness (0-255, 255=max)</label><input id="ledBright" type="number" min="0" max="255" value="255"></div>
-    </div>
-    <div class="field">
-      <label for="nightMode">Dark / night mode</label>
-      <select id="nightMode">
-        <option value="schedule">Schedule (use times below)</option>
-        <option value="ldr">Light sensor (LDR) with schedule fallback</option>
-        <option value="off">Off</option>
-      </select>
-    </div>
-    <div class="split">
-      <div class="field"><label for="nightStart">Night starts</label><input id="nightStart" type="time" value="22:00"></div>
-      <div class="field"><label for="nightEnd">Night ends</label><input id="nightEnd" type="time" value="07:00"></div>
-    </div>
-    <div class="split">
-      <div class="field"><label for="nightDisp">Screen when dark (0=off)</label><input id="nightDisp" type="number" min="0" max="255" value="0"></div>
-      <div class="field"><label for="nightLed">LED when dark (0=off, 3=dim)</label><input id="nightLed" type="number" min="0" max="255" value="3"></div>
-    </div>
-    <div class="split">
-      <div class="field"><label for="ldrThreshold">LDR dark threshold (raw)</label><input id="ldrThreshold" type="number" min="0" max="4095" value="120"></div>
-      <div class="field" style="display:flex;align-items:flex-end"><button type="button" id="calLdr" class="ghost">Use current LDR reading</button></div>
-    </div>
-    <div class="split">
-      <div class="field"><label><input type="checkbox" id="pirEnabled"> Wake on PIR motion (IO22)</label></div>
-      <div class="field"><label for="wakeSec">Wake duration (seconds)</label><input id="wakeSec" type="number" min="5" max="600" value="30"></div>
-    </div>
-    <button type="button" id="saveDisplay" class="green">Save display &amp; LED</button>
-    <p class="tiny">Touch the screen (or PIR motion, if enabled) wakes it during night mode. LDR readings vary by board/backlight; cover the sensor and press “Use current LDR reading” to calibrate.</p>
-  </div>
-
-  <div class="card">
-    <h2>Device</h2>
-    <div class="row">
-      <button type="button" id="reset" class="ghost">Reset demo reminders</button>
-      <a class="ghost" href="/debug" style="text-decoration:none;padding:8px 12px;border:1px solid #d8cfae;border-radius:10px;font-weight:700">Debug page</a>
-      <span class="tiny">Version <span id="version"></span></span>
-    </div>
-  </div>
+  </details>
 </div>
 
 <script>
@@ -424,6 +445,7 @@ function setIfIdle(id, val){
 }
 function markDirty(id){ const el=$(id); if(el) el.dataset.dirty='1'; }
 function clearDirty(ids){ ids.forEach(id=>{ const el=$(id); if(el) el.dataset.dirty=''; }); }
+let wifiCardInit = false;
 
 function row(t, nowId){
   const late = t.due && t.due <= state.now;
@@ -446,6 +468,12 @@ function render(){
   $('#empty').style.display = open.length ? 'none' : 'block';
   $('#doneList').innerHTML = done.map(t=>'<li><span class="time">'+ (t.due?hhmm(t.due):'any') +'</span><span class="title done">'+esc(t.title)+'</span></li>').join('');
   $('#doneCard').style.display = done.length ? 'block' : 'none';
+
+  if(!wifiCardInit){
+    const wifiCard = $('#wifiCard');
+    if(wifiCard) wifiCard.open = (state.wifi !== 'connected');
+    wifiCardInit = true;
+  }
 
   const cur = state.tasks.find(t=>t.id===state.currentId);
   $('#nowNote').textContent = cur

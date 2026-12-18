@@ -161,7 +161,7 @@ BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/b
 
 # optional merged full images (manual esptool flashing)
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.4.bin \
+  -o ../docs/firmware/yeller-0.2.5.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd/bootloader.bin \
   0x8000 .pio/build/cyd/partitions.bin \
@@ -169,7 +169,7 @@ $ESPTOOL --chip esp32 merge-bin \
   0x10000 .pio/build/cyd/firmware.bin
 
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.4-ili9341.bin \
+  -o ../docs/firmware/yeller-0.2.5-ili9341.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd_micro_usb/bootloader.bin \
   0x8000 .pio/build/cyd_micro_usb/partitions.bin \
@@ -180,8 +180,8 @@ $ESPTOOL --chip esp32 merge-bin \
 cp .pio/build/cyd/bootloader.bin ../docs/firmware/bootloader.bin
 cp .pio/build/cyd/partitions.bin ../docs/firmware/partitions.bin
 cp "$BOOT_APP0" ../docs/firmware/boot_app0.bin
-cp .pio/build/cyd/firmware.bin ../docs/firmware/yeller-0.2.4-app.bin
-cp .pio/build/cyd_micro_usb/firmware.bin ../docs/firmware/yeller-0.2.4-ili9341-app.bin
+cp .pio/build/cyd/firmware.bin ../docs/firmware/yeller-0.2.5-app.bin
+cp .pio/build/cyd_micro_usb/firmware.bin ../docs/firmware/yeller-0.2.5-ili9341-app.bin
 ```
 
 The manifests in `docs/firmware/` point at the split app parts (not the merged
