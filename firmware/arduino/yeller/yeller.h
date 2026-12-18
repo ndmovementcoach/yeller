@@ -23,7 +23,7 @@
 #include <LovyanGFX.hpp>
 
 #ifndef YELLER_VERSION
-#define YELLER_VERSION "0.2.1"
+#define YELLER_VERSION "0.2.2"
 #endif
 
 // ESP32 Arduino core 3.x (IDF 5) renamed the host constants.
@@ -188,6 +188,21 @@ static String  ssid;
 static String  pass;
 static String  tzMode     = "sydney"; // sydney | utc | manual
 static int     tzOffset   = 600;      // minutes east of UTC, for manual mode
+static bool     clock24    = true;
+
+static uint8_t  dispBright    = 220;  // normal backlight 0-255
+static uint8_t  ledBright     = 255;  // normal LED brightness 0-255 (255=max)
+static String   nightMode     = "schedule"; // off | schedule | ldr
+static uint16_t nightStart    = 22 * 60;    // minutes past midnight
+static uint16_t nightEnd      = 7 * 60;     // minutes past midnight
+static uint8_t  nightDisp     = 0;          // 0=off, else backlight brightness
+static uint8_t  nightLed      = 3;          // LED brightness when dark
+static uint16_t ldrThreshold  = 120;        // raw ADC; >= means dark (board-dependent)
+static bool     ldrDark       = false;
+static int      ldrRaw        = 0;
+static uint32_t lastLdr       = 0;
+static uint32_t wakeUntil     = 0;
+static bool     displayOff    = false;
 
 static bool     apMode      = false;
 static bool     webStarted  = false;
@@ -196,6 +211,7 @@ static uint32_t lastTick    = 0;
 static uint32_t rebootAt    = 0;
 static bool     connectQr   = false; // when true, SETUP shows "join Yeller" QR in AP mode
 static LedState ledDrawn    = (LedState)-1;
+static uint8_t  ledLevelDrawn = 255;
 static String   toastMsg;
 static uint32_t toastUntil  = 0;
 
@@ -203,6 +219,8 @@ static uint32_t toastUntil  = 0;
 static const int PIN_LED_R = 4;
 static const int PIN_LED_G = 16;
 static const int PIN_LED_B = 17;
+/* Front LDR (R21) */
+static const int PIN_LDR   = 34;
 
 /* Palette */
 static const uint16_t C_BG      = 0xFFF3; // warm paper
@@ -315,8 +333,42 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
       <label for="tzOffset">Hours east of UTC (e.g. 10, or 9.5)</label>
       <input id="tzOffset" type="number" min="-12" max="14" step="0.5" value="10">
     </div>
-    <button type="button" id="saveTz" class="green">Save time zone</button>
-    <p class="tiny">The screen clock and reminder times use this. Changing it restarts the device.</p>
+    <div class="field">
+      <label><input type="checkbox" id="clock24" checked> Use 24-hour clock</label>
+    </div>
+    <button type="button" id="saveTz" class="green">Save time settings</button>
+    <p class="tiny">The screen clock and reminder times use this. Changing time zone restarts the device.</p>
+  </div>
+
+  <div class="card">
+    <h2>Display &amp; LED</h2>
+    <p class="hint" id="lightNow"></p>
+    <div class="split">
+      <div class="field"><label for="dispBright">Screen brightness (0-255)</label><input id="dispBright" type="number" min="0" max="255" value="220"></div>
+      <div class="field"><label for="ledBright">LED brightness (0-255, 255=max)</label><input id="ledBright" type="number" min="0" max="255" value="255"></div>
+    </div>
+    <div class="field">
+      <label for="nightMode">Dark / night mode</label>
+      <select id="nightMode">
+        <option value="schedule">Schedule (use times below)</option>
+        <option value="ldr">Light sensor (LDR) with schedule fallback</option>
+        <option value="off">Off</option>
+      </select>
+    </div>
+    <div class="split">
+      <div class="field"><label for="nightStart">Night starts</label><input id="nightStart" type="time" value="22:00"></div>
+      <div class="field"><label for="nightEnd">Night ends</label><input id="nightEnd" type="time" value="07:00"></div>
+    </div>
+    <div class="split">
+      <div class="field"><label for="nightDisp">Screen when dark (0=off)</label><input id="nightDisp" type="number" min="0" max="255" value="0"></div>
+      <div class="field"><label for="nightLed">LED when dark (0=off, 3=dim)</label><input id="nightLed" type="number" min="0" max="255" value="3"></div>
+    </div>
+    <div class="split">
+      <div class="field"><label for="ldrThreshold">LDR dark threshold (raw)</label><input id="ldrThreshold" type="number" min="0" max="4095" value="120"></div>
+      <div class="field" style="display:flex;align-items:flex-end"><button type="button" id="calLdr" class="ghost">Use current LDR reading</button></div>
+    </div>
+    <button type="button" id="saveDisplay" class="green">Save display &amp; LED</button>
+    <p class="tiny">Touch the screen to wake it for 30 seconds during night mode. LDR readings vary by board/backlight; cover the sensor and press “Use current LDR reading” to calibrate.</p>
   </div>
 
   <div class="card">
@@ -355,6 +407,14 @@ async function api(path, body) {
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function hhmm(m){ m=Math.max(0,m|0); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function minutes(v){ const p=v.split(':'); return p.length===2 ? ((parseInt(p[0],10)||0)*60 + (parseInt(p[1],10)||0)) : 0; }
+function setIfIdle(id, val){
+  const el=$(id); if(!el) return;
+  if(document.activeElement===el) return;
+  if(el.dataset.dirty==='1') return;
+  if(el.type==='checkbox') el.checked=!!val; else el.value=String(val);
+}
+function markDirty(id){ const el=$(id); if(el) el.dataset.dirty='1'; }
+function clearDirty(ids){ ids.forEach(id=>{ const el=$(id); if(el) el.dataset.dirty=''; }); }
 
 function row(t, nowId){
   const late = t.due && t.due <= state.now;
@@ -368,7 +428,8 @@ function row(t, nowId){
 function render(){
   if(!state) return;
   const net = state.apMode ? ('own network · '+state.ip) : ('Wi-Fi · '+(state.ssid||'')+' · '+state.ip);
-  $('#status').innerHTML = 'Clock <b>'+esc(state.clock)+'</b> · '+net+'<br>'+esc(state.tzLabel);
+  const night = state.isNight ? ' · <span class="ok">night mode active</span>' : '';
+  $('#status').innerHTML = 'Clock <b>'+esc(state.clock)+'</b> · '+net+'<br>'+esc(state.tzLabel)+night;
 
   const open = state.tasks.filter(t => !t.doneToday).sort((a,b)=>(a.due||1440)-(b.due||1440));
   const done = state.tasks.filter(t => t.doneToday);
@@ -382,9 +443,22 @@ function render(){
     ? 'On screen: '+cur.title+' · '+(cur.due?('due '+hhmm(cur.due)):'any time')+' · '+state.doneCount+' done today.'
     : 'All done for today.';
 
-  $('#tzMode').value = state.tzMode;
-  $('#tzOffset').value = String(state.tzOffset/60);
-  $('#manualTz').style.display = state.tzMode==='manual' ? 'block' : 'none';
+  setIfIdle('#tzMode', state.tzMode || 'sydney');
+  setIfIdle('#tzOffset', String((state.tzOffset ?? 600)/60));
+  setIfIdle('#clock24', state.clock24 !== false);
+  $('#manualTz').style.display = ($('#tzMode').value==='manual') ? 'block' : 'none';
+
+  setIfIdle('#dispBright', state.dispBright ?? 220);
+  setIfIdle('#ledBright', state.ledBright ?? 255);
+  setIfIdle('#nightMode', state.nightMode || 'schedule');
+  setIfIdle('#nightStart', hhmm(state.nightStart ?? 1320));
+  setIfIdle('#nightEnd', hhmm(state.nightEnd ?? 420));
+  setIfIdle('#nightDisp', state.nightDisp ?? 0);
+  setIfIdle('#nightLed', state.nightLed ?? 3);
+  setIfIdle('#ldrThreshold', state.ldrThreshold ?? 120);
+  const ldr = 'Light sensor: '+(state.ldrRaw ?? 0)+' raw · '+(state.ldrDark ? 'dark' : 'bright')+' (threshold '+(state.ldrThreshold ?? 120)+')';
+  $('#lightNow').textContent = ldr;
+
   $('#version').textContent = state.version || '';
 }
 
@@ -409,13 +483,55 @@ $('#list').addEventListener('click', async (e) => {
   else if(later){ await api('/api/later', {id: later.dataset.later}); refresh(); }
 });
 
+['tzMode','tzOffset','clock24','dispBright','ledBright','nightMode','nightStart','nightEnd','nightDisp','nightLed','ldrThreshold','ssid','pass'].forEach(id=>{
+  const el=$('#'+id); if(!el) return;
+  const ev = (el.type==='checkbox'||el.tagName==='SELECT') ? 'change' : 'input';
+  el.addEventListener(ev, ()=>markDirty('#'+id));
+});
+$('#tzMode').addEventListener('change', ()=>{ $('#manualTz').style.display = $('#tzMode').value==='manual' ? 'block' : 'none'; });
+
 $('#saveTz').addEventListener('click', async () => {
   const mode = $('#tzMode').value;
-  const body = {tzMode: mode};
+  const body = {tzMode: mode, clock24: $('#clock24').checked ? '1':'0'};
   if(mode==='manual') body.tzOffset = String(Math.round(parseFloat($('#tzOffset').value||'0')*60));
+  const tzChanged = !state || state.tzMode !== mode || (mode==='manual' && Math.round(parseFloat($('#tzOffset').value||'0')*60) !== (state.tzOffset||0));
   await api('/api/settings', body);
-  $('#status').textContent = 'Saved. Restarting…';
-  try { await api('/api/reboot', {}); } catch(e) {}
+  clearDirty(['#tzMode','#tzOffset','#clock24']);
+  if (tzChanged) {
+    $('#status').textContent = 'Saved. Restarting…';
+    try { await api('/api/reboot', {}); } catch(e) {}
+  } else {
+    $('#status').textContent = 'Time settings saved.';
+    refresh();
+  }
+});
+
+$('#saveDisplay').addEventListener('click', async () => {
+  const body = {
+    dispBright: $('#dispBright').value,
+    ledBright: $('#ledBright').value,
+    nightMode: $('#nightMode').value,
+    nightStart: String(minutes($('#nightStart').value)),
+    nightEnd: String(minutes($('#nightEnd').value)),
+    nightDisp: $('#nightDisp').value,
+    nightLed: $('#nightLed').value,
+    ldrThreshold: $('#ldrThreshold').value
+  };
+  await api('/api/settings', body);
+  clearDirty(['#dispBright','#ledBright','#nightMode','#nightStart','#nightEnd','#nightDisp','#nightLed','#ldrThreshold']);
+  $('#status').textContent = 'Display & LED settings saved.';
+  refresh();
+});
+
+$('#calLdr').addEventListener('click', async () => {
+  if(!state) await refresh();
+  if(state && typeof state.ldrRaw === 'number') {
+    // Set threshold slightly above current covered/dark reading? User should cover sensor then press.
+    const suggested = Math.max(10, Math.min(4095, Math.round(state.ldrRaw * 0.8)));
+    $('#ldrThreshold').value = String(suggested);
+    markDirty('#ldrThreshold');
+    $('#lightNow').textContent = 'Light sensor: '+state.ldrRaw+' raw now. Suggested dark threshold '+suggested+' (saved only when you press Save).';
+  }
 });
 
 $('#scanWifi').addEventListener('click', async () => {

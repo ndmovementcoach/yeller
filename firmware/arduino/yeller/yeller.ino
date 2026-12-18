@@ -46,8 +46,13 @@ static uint32_t todayEpochDay() {
 static String nowClock() {
   struct tm t;
   if (!getLocalTime(&t, 50)) return "--:--";
-  char buf[8];
-  strftime(buf, sizeof(buf), "%H:%M", &t);
+  char buf[10];
+  if (clock24) {
+    strftime(buf, sizeof(buf), "%H:%M", &t);
+  } else {
+    int h = t.tm_hour % 12; if (h == 0) h = 12;
+    snprintf(buf, sizeof(buf), "%d:%02d%s", h, t.tm_min, t.tm_hour >= 12 ? "pm" : "am");
+  }
   return String(buf);
 }
 
@@ -91,6 +96,42 @@ static void applyTimezone() {
   }
   setenv("TZ", tz, 1);
   tzset();
+}
+
+static bool isNight() {
+  if (nightMode == "off") return false;
+  int nm = nowMinutes();
+  bool sched = false;
+  if (nm >= 0) {
+    int s = (int)nightStart, e = (int)nightEnd;
+    if (s != e) sched = (s < e) ? (nm >= s && nm < e) : (nm >= s || nm < e);
+  }
+  if (nightMode == "schedule") return sched;
+  if (nightMode == "ldr") {
+    // Use LDR when we have a reading; fall back to schedule.
+    if (ldrRaw > 0) return ldrDark;
+    return sched;
+  }
+  return sched;
+}
+
+static void applyDisplay() {
+  bool dim = isNight() && millis() > wakeUntil;
+  uint8_t b = dim ? nightDisp : dispBright;
+  tft.setBrightness(b);
+  bool off = (b == 0);
+  if (off != displayOff) {
+    displayOff = off;
+    if (!off) render(); // waking up: redraw
+  }
+}
+
+static void readLdr() {
+  // CYD LDR on GPIO34. On many boards: low = bright/backlight spill, high = dark.
+  // Backlight affects readings, so sample and smooth; user can calibrate threshold.
+  int raw = analogRead(PIN_LDR);
+  ldrRaw = (ldrRaw == 0) ? raw : (int)((ldrRaw * 7 + raw) / 8);
+  ldrDark = ldrRaw >= (int)ldrThreshold;
 }
 
 /* ------------------------------------------------------------------ */
@@ -187,6 +228,15 @@ static void saveState() {
   doc["pass"] = pass;
   doc["tzMode"] = tzMode;
   doc["tzOffset"] = tzOffset;
+  doc["clock24"] = clock24;
+  doc["dispBright"] = dispBright;
+  doc["ledBright"] = ledBright;
+  doc["nightMode"] = nightMode;
+  doc["nightStart"] = nightStart;
+  doc["nightEnd"] = nightEnd;
+  doc["nightDisp"] = nightDisp;
+  doc["nightLed"] = nightLed;
+  doc["ldrThreshold"] = ldrThreshold;
   doc["currentId"] = currentId;
   doc["deferredId"] = deferredId;
   doc["deferredDay"] = deferredDay;
@@ -213,6 +263,15 @@ static void loadState() {
   pass = doc["pass"] | "";
   tzMode = doc["tzMode"] | "sydney";
   tzOffset = doc["tzOffset"] | 600;
+  clock24 = doc["clock24"] | true;
+  dispBright = doc["dispBright"] | 220;
+  ledBright = doc["ledBright"] | 255;
+  nightMode = doc["nightMode"] | "schedule";
+  nightStart = doc["nightStart"] | (uint16_t)(22 * 60);
+  nightEnd = doc["nightEnd"] | (uint16_t)(7 * 60);
+  nightDisp = doc["nightDisp"] | 0;
+  nightLed = doc["nightLed"] | 3;
+  ldrThreshold = doc["ldrThreshold"] | 120;
   currentId = doc["currentId"] | "";
   deferredId = doc["deferredId"] | "";
   deferredDay = doc["deferredDay"] | 0;
@@ -541,6 +600,13 @@ static void render() {
   tft.endWrite();
 }
 
+static void ledWrite(uint8_t pin, bool on, uint8_t level) {
+  // active-low RGB LED; PWM for brightness (255=max, 0=off)
+  if (!on || level == 0) { analogWrite(pin, 255); return; }
+  if (level >= 255) { analogWrite(pin, 0); return; }
+  analogWrite(pin, 255 - level);
+}
+
 static void updateLed() {
   Task* c = currentTask();
   LedState s = LED_IDLE;
@@ -551,19 +617,20 @@ static void updateLed() {
     else if (c->due > 0 && nm >= (int)c->due - 60) s = LED_SOON;
     else s = LED_OK;
   }
-  if (s == ledDrawn) return;
+  uint8_t level = (isNight() && millis() > wakeUntil) ? nightLed : ledBright;
+  if (s == ledDrawn && level == ledLevelDrawn) return;
   ledDrawn = s;
-  auto setc = [&](bool r, bool g, bool b){
-    digitalWrite(PIN_LED_R, r ? LOW : HIGH);
-    digitalWrite(PIN_LED_G, g ? LOW : HIGH);
-    digitalWrite(PIN_LED_B, b ? LOW : HIGH);
-  };
+  ledLevelDrawn = level;
+  bool r=false,g=false,b=false;
   switch (s) {
-    case LED_OK:   setc(false, true, false); break;  // green
-    case LED_SOON: setc(true, true, false);  break;  // amber
-    case LED_OVER: setc(true, false, false); break;  // red
-    default:       setc(true, true, true);   break;  // soft white
+    case LED_OK:   g=true; break;                 // green
+    case LED_SOON: r=true; g=true; break;         // amber
+    case LED_OVER: r=true; break;                 // red
+    default:       r=true; g=true; b=true; break; // white/idle
   }
+  ledWrite(PIN_LED_R, r, level);
+  ledWrite(PIN_LED_G, g, level);
+  ledWrite(PIN_LED_B, b, level);
 }
 
 /* ------------------------------------------------------------------ */
@@ -575,6 +642,17 @@ static bool inRect(int16_t x, int16_t y, int rx, int ry, int rw, int rh) {
 }
 
 static void handleTouch(int16_t x, int16_t y) {
+  // Any touch wakes the screen/LED from night mode for 30 seconds.
+  // First touch while dimmed/off only wakes (avoids accidental button presses).
+  if (isNight() && millis() > wakeUntil) {
+    wakeUntil = millis() + 30000;
+    applyDisplay();
+    updateLed();
+    return;
+  } else if (isNight()) {
+    wakeUntil = millis() + 30000;
+  }
+
   // top bar: SETUP chip (or anywhere right of the clock)
   if (y < 28) {
     if (x >= 250) {
@@ -646,6 +724,18 @@ static String stateJson() {
   doc["tzMode"] = tzMode;
   doc["tzOffset"] = tzOffset;
   doc["tzLabel"] = tzLabel();
+  doc["clock24"] = clock24;
+  doc["dispBright"] = dispBright;
+  doc["ledBright"] = ledBright;
+  doc["nightMode"] = nightMode;
+  doc["nightStart"] = nightStart;
+  doc["nightEnd"] = nightEnd;
+  doc["nightDisp"] = nightDisp;
+  doc["nightLed"] = nightLed;
+  doc["ldrThreshold"] = ldrThreshold;
+  doc["ldrRaw"] = ldrRaw;
+  doc["ldrDark"] = ldrDark;
+  doc["isNight"] = isNight();
   JsonArray arr = doc["tasks"].to<JsonArray>();
   for (auto& t : tasks) {
     JsonObject o = arr.add<JsonObject>();
@@ -707,8 +797,23 @@ static void handleSettings() {
     int off = server.arg("tzOffset").toInt();
     if (off >= -720 && off <= 840) tzOffset = off;
   }
+  if (server.hasArg("clock24")) clock24 = server.arg("clock24") == "1" || server.arg("clock24") == "true";
+  if (server.hasArg("dispBright")) dispBright = (uint8_t) constrain(server.arg("dispBright").toInt(), 0, 255);
+  if (server.hasArg("ledBright"))  ledBright  = (uint8_t) constrain(server.arg("ledBright").toInt(), 0, 255);
+  if (server.hasArg("nightMode")) {
+    String m = server.arg("nightMode");
+    if (m == "off" || m == "schedule" || m == "ldr") nightMode = m;
+  }
+  if (server.hasArg("nightStart")) nightStart = (uint16_t) constrain(server.arg("nightStart").toInt(), 0, 1439);
+  if (server.hasArg("nightEnd"))   nightEnd   = (uint16_t) constrain(server.arg("nightEnd").toInt(), 0, 1439);
+  if (server.hasArg("nightDisp"))  nightDisp  = (uint8_t) constrain(server.arg("nightDisp").toInt(), 0, 255);
+  if (server.hasArg("nightLed"))   nightLed   = (uint8_t) constrain(server.arg("nightLed").toInt(), 0, 255);
+  if (server.hasArg("ldrThreshold")) ldrThreshold = (uint16_t) constrain(server.arg("ldrThreshold").toInt(), 0, 4095);
   applyTimezone();
   saveState();
+  ledDrawn = (LedState)-1; // force LED refresh
+  applyDisplay();
+  updateLed();
   render();
   sendJson(stateJson());
 }
@@ -781,8 +886,9 @@ static void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     apMode = false;
     MDNS.begin("yeller");
-    // NTP uses the TZ set by applyTimezone()
+    // configTime() resets TZ to UTC; re-apply the selected timezone after.
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+    applyTimezone();
   } else {
     startAp();
   }
@@ -826,6 +932,10 @@ void setup() {
   connectWifi();
   startWeb();
   today = todayEpochDay();
+  analogSetAttenuation(ADC_11db); // LDR on GPIO34
+  pinMode(PIN_LDR, INPUT);
+  readLdr();
+  applyDisplay();
   ensureCurrent();
   updateLed();
   render();
@@ -857,13 +967,26 @@ void loop() {
     lastTick += 1000;
     if ((int32_t)(now - lastTick) > 2000) lastTick = now; // catch up after stall
 
+    // LDR read (throttled) for auto night mode
+    if (nightMode == "ldr" && now - lastLdr >= 2000) {
+      lastLdr = now;
+      bool wasDark = ldrDark;
+      readLdr();
+      if (ldrDark != wasDark) { applyDisplay(); ledDrawn = (LedState)-1; updateLed(); }
+    }
+    applyDisplay();
+    // refresh LED for night/wake transitions
+    ledDrawn = (LedState)-1;
+    updateLed();
+
     uint32_t d = todayEpochDay();
     if (d != today) {
       today = d;
       if (today != 0) { deferredId = ""; deferredDay = 0; }
       ensureCurrent();
+      ledDrawn = (LedState)-1;
       updateLed();
-      render();
+      if (!displayOff) render();
     }
 
     // once a minute: refresh clock, current pick and overdue colours
@@ -873,9 +996,12 @@ void loop() {
       if (t.tm_min != lastMin) {
         lastMin = t.tm_min;
         ensureCurrent();
+        ledDrawn = (LedState)-1;
         updateLed();
-        if (view == V_NOW || view == V_TODAY) render();
-        else drawTopBar();
+        if (!displayOff) {
+          if (view == V_NOW || view == V_TODAY) render();
+          else drawTopBar();
+        }
       }
     } else {
       updateLed();

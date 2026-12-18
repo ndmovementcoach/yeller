@@ -28,8 +28,9 @@ This repository contains:
 - The onboard RGB LED glows green while waiting, amber when the next routine is
   due within an hour, red once overdue, and soft white when everything is done.
 - Top-bar **SETUP** chip opens a QR screen. In setup mode it shows a “Join Yeller Wi‑Fi” QR and a setup-page QR/address; once on home Wi‑Fi it shows the device’s local address.
+- Night mode: schedule (start/end times) or front light-sensor (LDR) with schedule fallback; can dim/turn off screen and set LED brightness (touch wakes for 30s).
 - Phone page at `http://yeller.local` (or the IP shown on screen) to add
-  reminders, mark them done or later, set the time zone, scan/select Wi‑Fi, and enter Wi‑Fi details.
+  reminders, mark them done or later, set time/24-hour clock, scan/select Wi‑Fi, and adjust display/LED/night settings.
 - Time zone setting supports Australia/Sydney (with daylight saving), UTC, or a
   manual UTC offset. The clock syncs over NTP once Wi-Fi is connected.
 
@@ -150,7 +151,7 @@ BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/b
 
 # dual USB / ST7789
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.1.bin \
+  -o ../docs/firmware/yeller-0.2.2.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd/bootloader.bin \
   0x8000 .pio/build/cyd/partitions.bin \
@@ -159,7 +160,7 @@ $ESPTOOL --chip esp32 merge-bin \
 
 # single Micro-USB / ILI9341
 $ESPTOOL --chip esp32 merge-bin \
-  -o ../docs/firmware/yeller-0.2.1-ili9341.bin \
+  -o ../docs/firmware/yeller-0.2.2-ili9341.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
   0x1000 .pio/build/cyd_micro_usb/bootloader.bin \
   0x8000 .pio/build/cyd_micro_usb/partitions.bin \
