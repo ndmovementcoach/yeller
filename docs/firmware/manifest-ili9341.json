@@ -6,10 +6,10 @@
     {
       "chipFamily": "ESP32",
       "parts": [
-        {
-          "path": "yeller-0.2.4-ili9341.bin",
-          "offset": 0
-        }
+        { "path": "bootloader.bin", "offset": 4096 },
+        { "path": "partitions.bin", "offset": 32768 },
+        { "path": "boot_app0.bin", "offset": 57344 },
+        { "path": "yeller-0.2.4-ili9341-app.bin", "offset": 65536 }
       ]
     }
   ]

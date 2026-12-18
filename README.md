@@ -84,8 +84,9 @@ plugging the cable in. Some boards use a CH340 or CP210x USB chip; install that
 driver if the port still does not show up.
 
 Saved Wi-Fi details live in the ESP32's NVS area. Choosing **Erase** in the
-installer clears it; the current single-file merged image also covers that area,
-so expect to re-enter Wi-Fi details after any browser install. In Arduino IDE,
+installer clears it. A normal (non-erase) browser install keeps NVS/Wi-Fi
+details because the manifest flashes only the bootloader, partition table,
+boot selector, and app (it does not write the NVS region). In Arduino IDE,
 "Erase Flash: All Flash Contents" clears them too, while the default sketch
 upload keeps them.
 
@@ -158,7 +159,7 @@ pio run -e cyd_micro_usb
 ESPTOOL=~/.platformio/packages/tool-esptool/esptool
 BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
 
-# dual USB / ST7789
+# optional merged full images (manual esptool flashing)
 $ESPTOOL --chip esp32 merge-bin \
   -o ../docs/firmware/yeller-0.2.4.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
@@ -167,7 +168,6 @@ $ESPTOOL --chip esp32 merge-bin \
   0xe000 "$BOOT_APP0" \
   0x10000 .pio/build/cyd/firmware.bin
 
-# single Micro-USB / ILI9341
 $ESPTOOL --chip esp32 merge-bin \
   -o ../docs/firmware/yeller-0.2.4-ili9341.bin \
   --flash-mode dio --flash-freq 40m --flash-size 4MB \
@@ -175,11 +175,19 @@ $ESPTOOL --chip esp32 merge-bin \
   0x8000 .pio/build/cyd_micro_usb/partitions.bin \
   0xe000 "$BOOT_APP0" \
   0x10000 .pio/build/cyd_micro_usb/firmware.bin
+
+# web-installer parts (preserve NVS/Wi-Fi on non-erase installs)
+cp .pio/build/cyd/bootloader.bin ../docs/firmware/bootloader.bin
+cp .pio/build/cyd/partitions.bin ../docs/firmware/partitions.bin
+cp "$BOOT_APP0" ../docs/firmware/boot_app0.bin
+cp .pio/build/cyd/firmware.bin ../docs/firmware/yeller-0.2.4-app.bin
+cp .pio/build/cyd_micro_usb/firmware.bin ../docs/firmware/yeller-0.2.4-ili9341-app.bin
 ```
 
-Each manifest in `docs/firmware/` points at one merged image. Bump
-`YELLER_VERSION` in the matching `platformio.ini` environment, the binary
-filename and its manifest together when a version changes.
+The manifests in `docs/firmware/` point at the split app parts (not the merged
+image) so a normal browser install does not overwrite NVS/Wi-Fi. Bump
+`YELLER_VERSION` in the matching `platformio.ini` environment, the app binary
+filenames, and the manifests together when a version changes.
 
 ## Roadmap (not in v1)
 
